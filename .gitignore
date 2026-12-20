@@ -1,0 +1,58 @@
+## .NET build output
+bin/
+obj/
+*.user
+*.suo
+.vs/
+*.userosscache
+*.sln.docstates
+
+## Build results
+[Dd]ebug/
+[Rr]elease/
+[Dd]ebugPublic/
+[Rr]eleases/
+x64/
+x86/
+[Aa][Rr][Mm]/
+[Aa][Rr][Mm]64/
+bld/
+[Bb]in/
+[Oo]bj/
+[Ll]og/
+[Ll]ogs/
+
+## Test results
+[Tt]est[Rr]esult*/
+[Bb]uild[Ll]og.*
+*.trx
+*.coverage
+*.coveragexml
+coverage*.json
+coverage*.xml
+coverage*.info
+TestResults/
+
+## Rider / VS Code
+.idea/
+.vscode/*.log
+*.sln.iml
+
+## NuGet
+*.nupkg
+*.snupkg
+**/[Pp]ackages/*
+!**/[Pp]ackages/build/
+packages.lock.json
+.nuget/
+
+## EF Core local secrets
+appsettings.*.local.json
+appsettings.Development.json
+secrets.json
+
+## OS noise
+Thumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+.DS_Store

@@ -1,0 +1,17 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/EotcIcamis.Core/EotcIcamis.Core.csproj" />
+    <Project Path="src/EotcIcamis.Infrastructure/EotcIcamis.Infrastructure.csproj" />
+    <Project Path="src/EotcIcamis.WebApi/EotcIcamis.WebApi.csproj" />
+  </Folder>
+  <Folder Name="/src/Features/">
+    <Project Path="src/Features/EotcIcamis.Audit/EotcIcamis.Audit.csproj" />
+    <Project Path="src/Features/EotcIcamis.Identity/EotcIcamis.Identity.csproj" />
+    <Project Path="src/Features/EotcIcamis.Organization/EotcIcamis.Organization.csproj" />
+    <Project Path="src/Features/EotcIcamis.Platform/EotcIcamis.Platform.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/EotcIcamis.ArchitectureTests/EotcIcamis.ArchitectureTests.csproj" />
+    <Project Path="tests/EotcIcamis.UnitTests/EotcIcamis.UnitTests.csproj" />
+  </Folder>
+</Solution>

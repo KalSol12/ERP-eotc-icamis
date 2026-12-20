@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\EotcIcamis.Core\EotcIcamis.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Blueprint section 2: retain ASP.NET Identity. Used only for its password hashing
+         primitive; the full Identity user/role store is deliberately not used, because the
+         RBAC model in section 9.3 is database-managed and page/action based. -->
+    <PackageReference Include="Microsoft.Extensions.Identity.Core" Version="10.0.16" />
+  </ItemGroup>
+
+</Project>

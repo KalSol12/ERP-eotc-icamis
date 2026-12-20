@@ -1,0 +1,116 @@
+using System.Text;
+using EotcIcamis.Infrastructure;
+using EotcIcamis.Infrastructure.Seeding;
+using EotcIcamis.Infrastructure.Security;
+using EotcIcamis.WebApi.Authorization;
+using EotcIcamis.WebApi.Endpoints;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.IdentityModel.Tokens;
+using Microsoft.OpenApi;
+
+var builder = WebApplication.CreateBuilder(args);
+
+// One call wires the four module contexts, the security services and every infrastructure service.
+builder.Services.AddInfrastructure(builder.Configuration);
+
+var jwtOptions = builder.Configuration.GetSection(JwtOptions.SectionName).Get<JwtOptions>()
+    ?? throw new InvalidOperationException("The 'Jwt' configuration section is missing.");
+
+builder.Services
+    .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(options =>
+    {
+        options.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuer = true,
+            ValidIssuer = jwtOptions.Issuer,
+            ValidateAudience = true,
+            ValidAudience = jwtOptions.Audience,
+            ValidateIssuerSigningKey = true,
+            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtOptions.SigningKey)),
+            ValidateLifetime = true,
+            ClockSkew = TimeSpan.FromSeconds(30),
+        };
+    });
+
+builder.Services.AddAuthorization();
+// The policy provider builds a policy on demand for each page/action permission, and the handler
+// resolves it against the database rather than against token claims (Blueprint sections 5.1-5.2).
+builder.Services.AddSingleton<IAuthorizationPolicyProvider, PermissionPolicyProvider>();
+builder.Services.AddScoped<IAuthorizationHandler, PermissionAuthorizationHandler>();
+
+builder.Services.AddEndpointsApiExplorer();
+builder.Services.AddSwaggerGen(options =>
+{
+    options.SwaggerDoc("v1", new OpenApiInfo
+    {
+        Title = "EOTC ICAMIS Church ERP API",
+        Version = "v1",
+        Description = "Phase 1 foundations: organization, identity and dynamic role-based access control.",
+    });
+
+    options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
+    {
+        Name = "Authorization",
+        In = ParameterLocation.Header,
+        Type = SecuritySchemeType.Http,
+        Scheme = "bearer",
+        BearerFormat = "JWT",
+        Description = "Paste the access token returned by POST /api/auth/login.",
+    });
+
+    options.AddSecurityRequirement(document => new OpenApiSecurityRequirement
+    {
+        { new OpenApiSecuritySchemeReference("Bearer", document), new List<string>() },
+    });
+});
+
+var app = builder.Build();
+
+app.UseSwagger();
+app.UseSwaggerUI(options =>
+{
+    options.SwaggerEndpoint("/swagger/v1/swagger.json", "EOTC ICAMIS Church ERP API v1");
+    options.DocumentTitle = "EOTC ICAMIS Church ERP API";
+});
+
+app.UseAuthentication();
+app.UseAuthorization();
+
+app.MapGet("/api/health", () => Results.Ok(new { status = "ok", utc = DateTimeOffset.UtcNow }))
+    .AllowAnonymous()
+    .WithTags("Health")
+    .WithSummary("Liveness probe.");
+
+app.MapAuthEndpoints();
+app.MapOrganizationEndpoints();
+app.MapRbacEndpoints();
+app.MapAuditEndpoints();
+app.MapPlatformEndpoints();
+
+if (app.Environment.IsDevelopment())
+{
+    app.MapDevEndpoints();
+    await TrySeedAsync(app);
+}
+
+app.Run();
+
+// Seeds the catalogue, the role catalogue and a demo parish on start-up so a fresh database is
+// immediately usable. A missing database must not stop the API from starting, hence the catch.
+static async Task TrySeedAsync(WebApplication app)
+{
+    using var scope = app.Services.CreateScope();
+    var logger = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
+    try
+    {
+        var seeder = scope.ServiceProvider.GetRequiredService<PlatformSeeder>();
+        var churchId = await seeder.ProvisionDemoChurchAsync();
+        logger.LogInformation("Demo church provisioned with id {ChurchId}.", churchId);
+    }
+    catch (Exception exception)
+    {
+        logger.LogWarning(exception, "Skipped demo seeding. Apply the migrations, then POST /api/dev/seed.");
+    }
+}
