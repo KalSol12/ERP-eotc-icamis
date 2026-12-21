@@ -94,6 +94,8 @@ app.MapOrganizationEndpoints();
 app.MapRbacEndpoints();
 app.MapAuditEndpoints();
 app.MapPlatformEndpoints();
+app.MapWorkflowEndpoints();
+app.MapMigrationEndpoints();
 
 if (app.Environment.IsDevelopment())
 {

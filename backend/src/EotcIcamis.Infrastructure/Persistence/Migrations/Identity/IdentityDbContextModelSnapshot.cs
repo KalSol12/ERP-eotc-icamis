@@ -379,7 +379,8 @@ namespace EotcIcamis.Infrastructure.Persistence.Migrations.Identity
 
                     b.HasKey("Id");
 
-                    b.HasIndex("ChurchId", "UserRoleAssignmentId");
+                    b.HasIndex("ChurchId", "UserRoleAssignmentId", "OrganizationUnitId")
+                        .IsUnique();
 
                     b.ToTable("scope_assignments", "identity");
                 });

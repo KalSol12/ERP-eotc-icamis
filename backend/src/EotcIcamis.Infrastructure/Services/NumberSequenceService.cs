@@ -16,13 +16,27 @@ namespace EotcIcamis.Infrastructure.Services;
 /// </summary>
 public sealed class NumberSequenceService : INumberSequenceService
 {
+    /// <summary>Mirrors the column length configured for <c>NumberSequence.DocumentType</c>.</summary>
+    private const int MaxDocumentTypeLength = 100;
+
+    /// <summary>Mirrors the column length configured for <c>NumberSequence.Prefix</c>.</summary>
+    private const int MaxPrefixLength = 50;
+
+    /// <summary>The number a sequence issues first, before any caller has reserved one.</summary>
+    private const int DefaultStartValue = 1;
+
+    /// <summary>Zero-padding width of the numeric part when a sequence is created implicitly.</summary>
+    private const int DefaultPadding = 4;
+
     private readonly PlatformDbContext _db;
     private readonly UnitOfWork _unitOfWork;
+    private readonly IClock _clock;
 
-    public NumberSequenceService(PlatformDbContext db, UnitOfWork unitOfWork)
+    public NumberSequenceService(PlatformDbContext db, UnitOfWork unitOfWork, IClock clock)
     {
         _db = db;
         _unitOfWork = unitOfWork;
+        _clock = clock;
     }
 
     public async Task<string> NextAsync(
@@ -51,27 +65,18 @@ public sealed class NumberSequenceService : INumberSequenceService
 
         try
         {
-            var sequence = await _db.NumberSequences
+            // The row is created here rather than by a tracked Add, because two concurrent callers can
+            // both find no row and try to insert; the second insert would violate the unique index and
+            // surface as an error. INSERT … ON CONFLICT DO NOTHING makes the first use idempotent, so
+            // both callers then advance the same row instead of colliding.
+            await EnsureSequenceRowAsync(churchId, documentType, fiscalPeriodId, cancellationToken);
+
+            var definition = await _db.NumberSequences
                 .IgnoreQueryFilters()
-                .FirstOrDefaultAsync(
+                .AsNoTracking()
+                .FirstAsync(
                     x => x.ChurchId == churchId && x.DocumentType == documentType && x.FiscalPeriodId == fiscalPeriodId,
                     cancellationToken);
-
-            if (sequence is null)
-            {
-                sequence = new NumberSequence
-                {
-                    ChurchId = churchId,
-                    DocumentType = documentType,
-                    FiscalPeriodId = fiscalPeriodId,
-                    Prefix = DefaultPrefix(documentType),
-                    Padding = 4,
-                    NextValue = 1,
-                };
-
-                _db.NumberSequences.Add(sequence);
-                await _db.SaveChangesAsync(cancellationToken);
-            }
 
             var value = await IncrementAndReturnAsync(churchId, documentType, fiscalPeriodId, cancellationToken);
 
@@ -80,7 +85,7 @@ public sealed class NumberSequenceService : INumberSequenceService
                 await _unitOfWork.CommitAsync(cancellationToken);
             }
 
-            return sequence.Format(value);
+            return definition.Format(value);
         }
         catch
         {
@@ -99,7 +104,12 @@ public sealed class NumberSequenceService : INumberSequenceService
         Guid fiscalPeriodId,
         CancellationToken cancellationToken = default)
     {
-        await ResolvePeriodAsync(churchId, fiscalPeriodId, cancellationToken);
+        var period = await ResolvePeriodAsync(churchId, fiscalPeriodId, cancellationToken);
+        if (!period.IsOpenForPosting)
+        {
+            throw new InvalidOperationException(
+                $"Fiscal period '{period.Name}' is {period.State} and is not open for posting.");
+        }
 
         var sequence = await _db.NumberSequences
             .IgnoreQueryFilters()
@@ -119,9 +129,17 @@ public sealed class NumberSequenceService : INumberSequenceService
         int startValue = 1,
         CancellationToken cancellationToken = default)
     {
+        RequireText(documentType, nameof(documentType), MaxDocumentTypeLength);
+        RequireText(prefix, nameof(prefix), MaxPrefixLength);
+
         if (padding < 1)
         {
             throw new ArgumentOutOfRangeException(nameof(padding), "Padding must be at least 1.");
+        }
+
+        if (startValue < 1)
+        {
+            throw new ArgumentOutOfRangeException(nameof(startValue), "The start value must be at least 1.");
         }
 
         await ResolvePeriodAsync(churchId, fiscalPeriodId, cancellationToken);
@@ -186,6 +204,38 @@ public sealed class NumberSequenceService : INumberSequenceService
         return period;
     }
 
+    private async Task EnsureSequenceRowAsync(
+        Guid churchId,
+        string documentType,
+        Guid fiscalPeriodId,
+        CancellationToken cancellationToken)
+    {
+        var connection = _db.Database.GetDbConnection();
+        if (connection.State != ConnectionState.Open)
+        {
+            await connection.OpenAsync(cancellationToken);
+        }
+
+        await using var command = connection.CreateCommand();
+        command.Transaction = _db.Database.CurrentTransaction?.GetDbTransaction();
+        command.CommandText =
+            "INSERT INTO platform.number_sequences " +
+            "(\"Id\", \"DocumentType\", \"FiscalPeriodId\", \"Prefix\", \"NextValue\", \"Padding\", \"RowVersion\", \"ChurchId\", \"CreatedAtUtc\") " +
+            "VALUES (@id, @documentType, @fiscalPeriodId, @prefix, @nextValue, @padding, 0, @churchId, @createdAtUtc) " +
+            "ON CONFLICT (\"ChurchId\", \"DocumentType\", \"FiscalPeriodId\") DO NOTHING";
+
+        AddParameter(command, "@id", Guid.CreateVersion7());
+        AddParameter(command, "@documentType", documentType);
+        AddParameter(command, "@fiscalPeriodId", fiscalPeriodId);
+        AddParameter(command, "@prefix", DefaultPrefix(documentType));
+        AddParameter(command, "@nextValue", DefaultStartValue);
+        AddParameter(command, "@padding", DefaultPadding);
+        AddParameter(command, "@churchId", churchId);
+        AddParameter(command, "@createdAtUtc", _clock.UtcNow);
+
+        await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
     private async Task<long> IncrementAndReturnAsync(
         Guid churchId,
         string documentType,
@@ -226,6 +276,20 @@ public sealed class NumberSequenceService : INumberSequenceService
         parameter.ParameterName = name;
         parameter.Value = value;
         command.Parameters.Add(parameter);
+    }
+
+    /// <summary>Rejects a value that is empty or would not fit the configured column length.</summary>
+    private static void RequireText(string value, string name, int maxLength)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            throw new ArgumentException("Value must not be empty.", name);
+        }
+
+        if (value.Length > maxLength)
+        {
+            throw new ArgumentOutOfRangeException(name, value, $"Value must be at most {maxLength} characters.");
+        }
     }
 
     private static string DefaultPrefix(string documentType)

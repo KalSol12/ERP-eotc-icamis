@@ -191,7 +191,8 @@ public class ScopeAssignmentConfiguration : IEntityTypeConfiguration<ScopeAssign
     {
         builder.ToTable("scope_assignments", IdentityDbContext.Schema);
         builder.HasKey(x => x.Id);
-        builder.HasIndex(x => new { x.ChurchId, x.UserRoleAssignmentId });
+        // A scope is unique per assignment: the same organization unit cannot be attached twice.
+        builder.HasIndex(x => new { x.ChurchId, x.UserRoleAssignmentId, x.OrganizationUnitId }).IsUnique();
 
         // The scope belongs to an assignment of the same church.
         builder.HasOne<UserRoleAssignment>()

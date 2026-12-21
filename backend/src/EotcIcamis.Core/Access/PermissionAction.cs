@@ -46,6 +46,26 @@ public static class WellKnownPages
     public const string RoleAssignments = "identity.roleassignments";
     public const string AuditLog = "audit.entries";
     public const string NumberSequences = "platform.numbersequences";
+    public const string FiscalPeriods = "platform.fiscalperiods";
+    public const string GovernancePolicies = "governance.policies";
+    public const string GovernanceMeetings = "governance.meetings";
+    public const string GovernanceDecisions = "governance.decisions";
+    public const string GovernanceCompliance = "governance.compliance";
+    public const string WorkforceEmployees = "workforce.employees";
+    public const string WorkforceContracts = "workforce.contracts";
+    public const string WorkforceLeave = "workforce.leave";
+    public const string WorkforceAttendance = "workforce.attendance";
+    public const string WorkforcePerformance = "workforce.performance";
+    public const string WorkforceRecruitment = "workforce.recruitment";
+    public const string WorkforceTraining = "workforce.training";
+    public const string WorkforceBenefits = "workforce.benefits";
+    public const string WorkforceDisciplinary = "workforce.disciplinary";
+    public const string WorkforceSalary = "workforce.salary";
+    public const string WorkflowDefinitions = "workflow.definitions";
+    public const string WorkflowStages = "workflow.stages";
+    public const string ApprovalMatrix = "workflow.approvalmatrix";
+    public const string WorkflowInstances = "workflow.instances";
+    public const string SystemMigration = "system.migration";
 }
 
 /// <summary>
@@ -76,6 +96,7 @@ public static class ModuleCodes
     public const string Audit = "audit";
     public const string Governance = "governance";
     public const string Workforce = "workforce";
+    public const string Workflow = "workflow";
     public const string Finance = "finance";
     public const string Procurement = "procurement";
     public const string Inventory = "inventory";

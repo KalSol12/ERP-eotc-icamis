@@ -386,7 +386,22 @@ public static class RbacEndpoints
                         statusCode: StatusCodes.Status400BadRequest);
                 }
 
-                foreach (var scope in request.Scopes)
+                if (!role.IsActive)
+                {
+                    return Results.Problem(
+                        title: "validation",
+                        detail: "The role is not active.",
+                        statusCode: StatusCodes.Status400BadRequest);
+                }
+
+                // A scope is unique per assignment, so a repeated organization unit in the request
+                // is collapsed to one row.
+                var scopes = request.Scopes
+                    .GroupBy(scope => scope.OrganizationUnitId)
+                    .Select(group => group.First())
+                    .ToList();
+
+                foreach (var scope in scopes)
                 {
                     if (!await organization.UnitExistsAsync(churchId, scope.OrganizationUnitId, cancellationToken))
                     {
@@ -424,7 +439,7 @@ public static class RbacEndpoints
                     .ToListAsync(cancellationToken);
                 db.ScopeAssignments.RemoveRange(existingScopes);
 
-                foreach (var scope in request.Scopes)
+                foreach (var scope in scopes)
                 {
                     db.ScopeAssignments.Add(new ScopeAssignment
                     {

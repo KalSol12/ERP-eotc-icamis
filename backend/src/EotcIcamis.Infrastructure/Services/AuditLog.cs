@@ -10,6 +10,13 @@ namespace EotcIcamis.Infrastructure.Services;
 /// </summary>
 public sealed class AuditLog : IAuditLog
 {
+    // Mirror the column lengths declared in AuditEntryConfiguration, so an over-long value fails
+    // here with a clear message instead of as a database truncation error.
+    private const int MaxActionLength = 100;
+    private const int MaxEntityNameLength = 200;
+    private const int MaxEntityIdLength = 100;
+    private const int MaxActorUserNameLength = 256;
+
     private readonly AuditDbContext _db;
     private readonly IClock _clock;
     private readonly ICurrentUser _currentUser;
@@ -27,6 +34,14 @@ public sealed class AuditLog : IAuditLog
         Require(record.Action, nameof(record.Action));
         Require(record.EntityName, nameof(record.EntityName));
         Require(record.EntityId, nameof(record.EntityId));
+
+        RequireWithin(record.Action, nameof(record.Action), MaxActionLength);
+        RequireWithin(record.EntityName, nameof(record.EntityName), MaxEntityNameLength);
+        RequireWithin(record.EntityId, nameof(record.EntityId), MaxEntityIdLength);
+        if (record.ActorUserName is { } actorUserName)
+        {
+            RequireWithin(actorUserName, nameof(record.ActorUserName), MaxActorUserNameLength);
+        }
 
         // An authenticated caller may only write audit for the church it is operating in; otherwise
         // one church's user could file records under another church's id. Pre-login events (sign-in
@@ -68,6 +83,15 @@ public sealed class AuditLog : IAuditLog
         if (string.IsNullOrWhiteSpace(value))
         {
             throw new ArgumentException($"An audit record requires a non-empty {name}.", name);
+        }
+    }
+
+    private static void RequireWithin(string value, string name, int maxLength)
+    {
+        if (value.Length > maxLength)
+        {
+            throw new ArgumentException(
+                $"An audit record {name} cannot exceed {maxLength} characters.", name);
         }
     }
 }

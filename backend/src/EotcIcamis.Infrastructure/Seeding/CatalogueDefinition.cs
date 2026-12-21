@@ -22,6 +22,7 @@ public static class CatalogueDefinition
         (ModuleCodes.Audit, "Audit", true),
         (ModuleCodes.Governance, "Governance", false),
         (ModuleCodes.Workforce, "Workforce", false),
+        (ModuleCodes.Workflow, "Workflow", false),
         (ModuleCodes.Finance, "Finance", false),
         (ModuleCodes.Procurement, "Procurement", false),
         (ModuleCodes.Inventory, "Inventory", false),
@@ -65,6 +66,46 @@ public static class CatalogueDefinition
                 [PermissionAction.View, PermissionAction.Print, PermissionAction.Export],
             [WellKnownPages.NumberSequences] =
                 [PermissionAction.View, PermissionAction.Edit],
+            [WellKnownPages.FiscalPeriods] =
+                [PermissionAction.View, PermissionAction.Create, PermissionAction.Edit, PermissionAction.Approve],
+            [WellKnownPages.GovernancePolicies] =
+                [PermissionAction.View, PermissionAction.Create, PermissionAction.Edit, PermissionAction.Delete, PermissionAction.Approve],
+            [WellKnownPages.GovernanceMeetings] =
+                [PermissionAction.View, PermissionAction.Create, PermissionAction.Edit, PermissionAction.Delete],
+            [WellKnownPages.GovernanceDecisions] =
+                [PermissionAction.View, PermissionAction.Create, PermissionAction.Edit, PermissionAction.Delete],
+            [WellKnownPages.GovernanceCompliance] =
+                [PermissionAction.View, PermissionAction.Create, PermissionAction.Edit, PermissionAction.Delete],
+            [WellKnownPages.WorkforceEmployees] =
+                [PermissionAction.View, PermissionAction.Create, PermissionAction.Edit, PermissionAction.Delete, PermissionAction.Print, PermissionAction.Export],
+            [WellKnownPages.WorkforceContracts] =
+                [PermissionAction.View, PermissionAction.Create, PermissionAction.Edit, PermissionAction.Delete],
+            [WellKnownPages.WorkforceLeave] =
+                [PermissionAction.View, PermissionAction.Create, PermissionAction.Edit, PermissionAction.Delete, PermissionAction.Approve, PermissionAction.Reject],
+            [WellKnownPages.WorkforceAttendance] =
+                [PermissionAction.View, PermissionAction.Create, PermissionAction.Edit, PermissionAction.Delete],
+            [WellKnownPages.WorkforcePerformance] =
+                [PermissionAction.View, PermissionAction.Create, PermissionAction.Edit, PermissionAction.Delete],
+            [WellKnownPages.WorkforceRecruitment] =
+                [PermissionAction.View, PermissionAction.Create, PermissionAction.Edit, PermissionAction.Delete],
+            [WellKnownPages.WorkforceTraining] =
+                [PermissionAction.View, PermissionAction.Create, PermissionAction.Edit, PermissionAction.Delete],
+            [WellKnownPages.WorkforceBenefits] =
+                [PermissionAction.View, PermissionAction.Create, PermissionAction.Edit, PermissionAction.Delete],
+            [WellKnownPages.WorkforceDisciplinary] =
+                [PermissionAction.View, PermissionAction.Create, PermissionAction.Edit, PermissionAction.Delete],
+            [WellKnownPages.WorkforceSalary] =
+                [PermissionAction.View, PermissionAction.Create, PermissionAction.Edit, PermissionAction.Delete],
+            [WellKnownPages.WorkflowDefinitions] =
+                [PermissionAction.View, PermissionAction.Create, PermissionAction.Edit, PermissionAction.Delete],
+            [WellKnownPages.WorkflowStages] =
+                [PermissionAction.View, PermissionAction.Create, PermissionAction.Edit, PermissionAction.Delete],
+            [WellKnownPages.ApprovalMatrix] =
+                [PermissionAction.View, PermissionAction.Create, PermissionAction.Edit, PermissionAction.Delete],
+            [WellKnownPages.WorkflowInstances] =
+                [PermissionAction.View, PermissionAction.Create, PermissionAction.Approve, PermissionAction.Reject],
+            [WellKnownPages.SystemMigration] =
+                [PermissionAction.View, PermissionAction.Create],
         };
 
     /// <summary>Page display names and the module each page belongs to.</summary>
@@ -84,6 +125,26 @@ public static class CatalogueDefinition
             [WellKnownPages.RoleAssignments] = ("Role Assignments", ModuleCodes.Identity),
             [WellKnownPages.AuditLog] = ("Audit Log", ModuleCodes.Audit),
             [WellKnownPages.NumberSequences] = ("Number Sequences", ModuleCodes.Platform),
+            [WellKnownPages.FiscalPeriods] = ("Fiscal Periods", ModuleCodes.Platform),
+            [WellKnownPages.GovernancePolicies] = ("Policies", ModuleCodes.Governance),
+            [WellKnownPages.GovernanceMeetings] = ("Board Meetings", ModuleCodes.Governance),
+            [WellKnownPages.GovernanceDecisions] = ("Meeting Decisions", ModuleCodes.Governance),
+            [WellKnownPages.GovernanceCompliance] = ("Compliance", ModuleCodes.Governance),
+            [WellKnownPages.WorkforceEmployees] = ("Employees", ModuleCodes.Workforce),
+            [WellKnownPages.WorkforceContracts] = ("Employment Contracts", ModuleCodes.Workforce),
+            [WellKnownPages.WorkforceLeave] = ("Leave Management", ModuleCodes.Workforce),
+            [WellKnownPages.WorkforceAttendance] = ("Attendance", ModuleCodes.Workforce),
+            [WellKnownPages.WorkforcePerformance] = ("Performance Reviews", ModuleCodes.Workforce),
+            [WellKnownPages.WorkforceRecruitment] = ("Recruitment", ModuleCodes.Workforce),
+            [WellKnownPages.WorkforceTraining] = ("Training", ModuleCodes.Workforce),
+            [WellKnownPages.WorkforceBenefits] = ("Benefits", ModuleCodes.Workforce),
+            [WellKnownPages.WorkforceDisciplinary] = ("Disciplinary Records", ModuleCodes.Workforce),
+            [WellKnownPages.WorkforceSalary] = ("Salary History", ModuleCodes.Workforce),
+            [WellKnownPages.WorkflowDefinitions] = ("Workflow Definitions", ModuleCodes.Workflow),
+            [WellKnownPages.WorkflowStages] = ("Workflow Stages", ModuleCodes.Workflow),
+            [WellKnownPages.ApprovalMatrix] = ("Approval Matrix", ModuleCodes.Workflow),
+            [WellKnownPages.WorkflowInstances] = ("Workflow Instances", ModuleCodes.Workflow),
+            [WellKnownPages.SystemMigration] = ("Data Migration", ModuleCodes.Platform),
         };
 
     /// <summary>The action catalogue with display names, in the order they appear in the enum.</summary>
@@ -140,6 +201,7 @@ public static class CatalogueDefinition
             "Maintains the financial module once it is enabled.",
             [
                 .. Keys(WellKnownPages.NumberSequences, PermissionAction.View, PermissionAction.Edit),
+                .. Keys(WellKnownPages.FiscalPeriods, PermissionAction.View, PermissionAction.Edit),
                 .. Keys(WellKnownPages.AuditLog, PermissionAction.View, PermissionAction.Print),
             ]),
 
@@ -147,6 +209,7 @@ public static class CatalogueDefinition
             "Reviews financial numbering and the audit trail.",
             [
                 .. Keys(WellKnownPages.NumberSequences, PermissionAction.View),
+                .. Keys(WellKnownPages.FiscalPeriods, PermissionAction.View),
                 .. Keys(WellKnownPages.AuditLog, PermissionAction.View, PermissionAction.Print),
             ]),
 
@@ -168,6 +231,7 @@ public static class CatalogueDefinition
                 .. Reads(WellKnownPages.RoleAssignments),
                 .. Reads(WellKnownPages.AuditLog),
                 .. Reads(WellKnownPages.NumberSequences),
+                .. Keys(WellKnownPages.FiscalPeriods, PermissionAction.View),
             ]),
 
         new(WellKnownRoles.DataEntryClerk, "Data Entry Clerk",

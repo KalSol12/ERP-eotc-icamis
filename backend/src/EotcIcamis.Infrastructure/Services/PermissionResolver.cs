@@ -95,11 +95,16 @@ public sealed class PermissionResolver : IPermissionResolver
             .IgnoreQueryFilters()
             .Where(role => role.ChurchId == churchId && roleIds.Contains(role.Id))
             .ToListAsync(cancellationToken);
-        var roleCodeById = roles.ToDictionary(role => role.Id, role => role.Code);
+
+        // A deactivated role grants nothing, so drop it here and, below, drop every binding that
+        // points at it (Blueprint sections 5.2 and 9.3).
+        var activeRoles = roles.Where(role => role.IsActive).ToList();
+        var roleCodeById = activeRoles.ToDictionary(role => role.Id, role => role.Code);
+        var activeRoleIds = activeRoles.Select(role => role.Id).ToList();
 
         var rolePermissions = await _db.RolePermissions
             .IgnoreQueryFilters()
-            .Where(rp => rp.ChurchId == churchId && roleIds.Contains(rp.RoleId))
+            .Where(rp => rp.ChurchId == churchId && activeRoleIds.Contains(rp.RoleId))
             .ToListAsync(cancellationToken);
 
         var permissionIds = rolePermissions.Select(rp => rp.PermissionId).Distinct().ToList();
@@ -152,18 +157,21 @@ public sealed class PermissionResolver : IPermissionResolver
                     .Select(scope => new ScopeGrantData(scope.OrganizationUnitId, scope.IncludeDescendants))
                     .ToList());
 
-        var data = assignments.Select(assignment =>
-        {
-            var roleCode = roleCodeById.TryGetValue(assignment.RoleId, out var code) ? code : string.Empty;
-            var permissionsForRole = keysByRole.TryGetValue(assignment.RoleId, out var keys)
-                ? keys
-                : Array.Empty<PermissionKey>();
-            var scopeForAssignment = scopesByAssignment.TryGetValue(assignment.Id, out var scopeData)
-                ? scopeData
-                : Array.Empty<ScopeGrantData>();
+        var data = assignments
+            .Where(assignment => roleCodeById.ContainsKey(assignment.RoleId))
+            .Select(assignment =>
+            {
+                var roleCode = roleCodeById[assignment.RoleId];
+                var permissionsForRole = keysByRole.TryGetValue(assignment.RoleId, out var keys)
+                    ? keys
+                    : Array.Empty<PermissionKey>();
+                var scopeForAssignment = scopesByAssignment.TryGetValue(assignment.Id, out var scopeData)
+                    ? scopeData
+                    : Array.Empty<ScopeGrantData>();
 
-            return new RoleAssignmentData(new RoleGrantData(roleCode, permissionsForRole), scopeForAssignment);
-        }).ToList();
+                return new RoleAssignmentData(new RoleGrantData(roleCode, permissionsForRole), scopeForAssignment);
+            })
+            .ToList();
 
         // The auditor carve-out is derived inside the evaluator from the role codes, so no flag is
         // passed here: a user without the Auditor role cannot be treated as a church-wide reader.

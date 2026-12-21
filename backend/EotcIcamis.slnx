@@ -6,10 +6,12 @@
   </Folder>
   <Folder Name="/src/Features/">
     <Project Path="src/Features/EotcIcamis.Audit/EotcIcamis.Audit.csproj" />
+    <Project Path="src/Features/EotcIcamis.Governance/EotcIcamis.Governance.csproj" />
     <Project Path="src/Features/EotcIcamis.Identity/EotcIcamis.Identity.csproj" />
     <Project Path="src/Features/EotcIcamis.Organization/EotcIcamis.Organization.csproj" />
     <Project Path="src/Features/EotcIcamis.Platform/EotcIcamis.Platform.csproj" />
     <Project Path="src/Features/EotcIcamis.Workflow/EotcIcamis.Workflow.csproj" />
+    <Project Path="src/Features/EotcIcamis.Workforce/EotcIcamis.Workforce.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/EotcIcamis.ArchitectureTests/EotcIcamis.ArchitectureTests.csproj" />

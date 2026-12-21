@@ -1,4 +1,5 @@
 using EotcIcamis.Core.Abstractions;
+using EotcIcamis.Infrastructure.DataMigration;
 using EotcIcamis.Infrastructure.Persistence;
 using EotcIcamis.Infrastructure.Security;
 using EotcIcamis.Infrastructure.Seeding;
@@ -10,7 +11,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace EotcIcamis.Infrastructure;
 
 /// <summary>
-/// Registers the infrastructure services and the four module contexts. One context per module keeps
+/// Registers the infrastructure services and the module contexts. One context per module keeps
 /// each schema and its migration chain owned by a single module (Blueprint section 10.1).
 /// </summary>
 public static class DependencyInjection
@@ -22,6 +23,7 @@ public static class DependencyInjection
         services.AddSingleton<IClock, SystemClock>();
         services.AddSingleton<IPasswordHasher, AspNetPasswordHasher>();
         services.AddSingleton<IPermissionCacheVersion, InMemoryPermissionCacheVersion>();
+        services.AddSingleton<IEthiopianCalendar, EthiopianCalendar>();
         services.AddMemoryCache();
 
         services.AddScoped<ICurrentUser, HttpContextCurrentUser>();
@@ -33,6 +35,8 @@ public static class DependencyInjection
         services.AddScoped<IPermissionResolver, PermissionResolver>();
         services.AddScoped<AuthService>();
         services.AddScoped<PlatformSeeder>();
+        services.AddScoped<WorkflowApplicationService>();
+        services.AddScoped<ILocalizationService, LocalizationService>();
 
         // One connection and one transaction per request, shared by every module context so that a
         // business change and its audit entry commit together (Blueprint section 9.5).
@@ -41,6 +45,8 @@ public static class DependencyInjection
 
         services.Configure<JwtOptions>(configuration.GetSection(JwtOptions.SectionName));
         services.AddSingleton<JwtTokenService>();
+
+        services.Configure<LegacyDatabaseOptions>(configuration.GetSection(LegacyDatabaseOptions.SectionName));
 
         services.AddDbContext<OrganizationDbContext>((provider, options) => options.UseNpgsql(
             provider.GetRequiredService<UnitOfWork>().Connection,
@@ -61,6 +67,14 @@ public static class DependencyInjection
         services.AddDbContext<WorkflowDbContext>((provider, options) => options.UseNpgsql(
             provider.GetRequiredService<UnitOfWork>().Connection,
             npgsql => npgsql.MigrationsAssembly(typeof(WorkflowDbContext).Assembly.FullName)));
+
+        services.AddDbContext<GovernanceDbContext>((provider, options) => options.UseNpgsql(
+            provider.GetRequiredService<UnitOfWork>().Connection,
+            npgsql => npgsql.MigrationsAssembly(typeof(GovernanceDbContext).Assembly.FullName)));
+
+        services.AddDbContext<WorkforceDbContext>((provider, options) => options.UseNpgsql(
+            provider.GetRequiredService<UnitOfWork>().Connection,
+            npgsql => npgsql.MigrationsAssembly(typeof(WorkforceDbContext).Assembly.FullName)));
 
         return services;
     }
