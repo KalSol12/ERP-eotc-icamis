@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\EotcIcamis.Core\EotcIcamis.Core.csproj" />
+    <ProjectReference Include="..\EotcIcamis.Infrastructure\EotcIcamis.Infrastructure.csproj" />
+    <ProjectReference Include="..\Features\EotcIcamis.Organization\EotcIcamis.Organization.csproj" />
+    <ProjectReference Include="..\Features\EotcIcamis.Identity\EotcIcamis.Identity.csproj" />
+    <ProjectReference Include="..\Features\EotcIcamis.Audit\EotcIcamis.Audit.csproj" />
+    <ProjectReference Include="..\Features\EotcIcamis.Workflow\EotcIcamis.Workflow.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.16" />
+    <!-- Pinned directly: 10.0.2 arrives transitively and carries GHSA-jhxf-6qff-p2jg. -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.16">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+    <PackageReference Include="Swashbuckle.AspNetCore" Version="10.3.1" />
+  </ItemGroup>
+
+</Project>
