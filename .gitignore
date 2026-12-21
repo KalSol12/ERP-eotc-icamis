@@ -56,3 +56,7 @@ Thumbs.db
 Desktop.ini
 $RECYCLE.BIN/
 .DS_Store
+
+# Frontend output
+node_modules/
+dist/
