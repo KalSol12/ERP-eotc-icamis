@@ -165,3 +165,36 @@ button:focus-visible, input:focus-visible {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: .01ms !important; animation-duration: .01ms !important; }
 }
+
+/* Supplemental form controls retain the existing login palette and spacing. */
+.password-input { padding-right: 48px; }
+.password-toggle {
+  position: absolute;
+  right: 4px;
+  top: 2px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 9px;
+  color: #687176;
+}
+.password-toggle:hover { color: #171a1c; }
+.account-input[aria-invalid="true"] { border-color: #a34432; }
+.field-feedback { margin-top: 6px; color: #963b2a; font-size: 14px; line-height: 1.5; }
+.account-help { margin-top: 24px; color: #596063; font-size: 14px; line-height: 1.6; }
+.account-help span, .account-help a { color: #77603a; font-weight: 600; }
+.account-help a { text-decoration: underline; text-underline-offset: 3px; }
+.account-help p { margin-top: 3px; }
+.busy-indicator {
+  width: 16px;
+  height: 16px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: login-spin 800ms linear infinite;
+}
+@keyframes login-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .busy-indicator { animation: none; }
+}
