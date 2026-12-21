@@ -1,0 +1,167 @@
+@import "tailwindcss";
+
+:root {
+  font-family: "Inter", "Noto Sans Ethiopic", sans-serif;
+  color: #171a1c;
+  background: #efefed;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; min-width: 0; }
+[lang="am"] { font-family: "Noto Sans Ethiopic", "Inter", sans-serif; }
+button { cursor: pointer; }
+button:disabled { cursor: wait; opacity: .7; }
+button:focus-visible, input:focus-visible {
+  outline: 3px solid #9a7942;
+  outline-offset: 3px;
+}
+
+.login-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+.login-column {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 40px 48px;
+}
+.form-region {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  padding: 48px 0;
+}
+.language-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 42px;
+  padding: 0 15px;
+  border: 1px solid #d2cbbd;
+  border-radius: 9999px;
+  background: #f8f6f0;
+  color: #40392c;
+  font-size: 14px;
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgb(53 42 22 / .05);
+  transition: background 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
+}
+.language-toggle:hover {
+  background: #fffdf7;
+  border-color: #a68a50;
+  box-shadow: 0 3px 9px rgb(53 42 22 / .08);
+}
+.language-toggle:active { background: #ece5d5; }
+.language-toggle-icon {
+  width: 18px;
+  height: 18px;
+  color: #806124;
+}
+.language-toggle-divider {
+  width: 1px;
+  height: 16px;
+  background: #d8d0c0;
+}
+.account-input {
+  display: block;
+  width: 100%;
+  height: 48px;
+  padding: 0 14px 0 44px;
+  border: 1px solid #d5d6d3;
+  border-radius: 12px;
+  background: white;
+  color: #171a1c;
+  font-size: 14px;
+  transition: border-color 180ms ease;
+}
+.account-input::placeholder { color: #777e81; opacity: 1; }
+.account-input:focus { border-color: #9a7942; }
+.sign-in-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  height: 48px;
+  margin-top: 24px;
+  border-radius: 12px;
+  background: #151718;
+  color: white;
+  font-size: 16px;
+  font-weight: 500;
+  transition: background 180ms ease;
+}
+.sign-in-button:hover { background: #303334; }
+.brand-panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-width: 0;
+  margin: 32px 32px 32px 0;
+  padding: 48px;
+  overflow: hidden;
+  border-radius: 36px;
+  background: #29251a;
+  color: white;
+}
+.emblem-stage {
+  position: relative;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+}
+.brand-background {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  background: black;
+}
+.brand-panel-text {
+  padding: 24px;
+  border: 1px solid rgb(255 255 255 / .18);
+  border-radius: 20px;
+  background: rgb(28 23 12 / .48);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+.church-emblem {
+  position: relative;
+  z-index: 1;
+  display: block;
+  height: min(42vh, 420px);
+  width: auto;
+  max-width: 100%;
+  object-fit: contain;
+  mix-blend-mode: screen;
+}
+
+@media (min-width: 768px) and (max-width: 1023px) {
+  .login-layout { grid-template-columns: minmax(0, 1fr); }
+  .login-column { padding: 40px; min-height: 65vh; }
+  .brand-panel { margin: 0 40px 40px; padding: 32px; min-height: 340px; }
+  .church-emblem { height: 208px; }
+  .emblem-stage { padding: 12px 0; }
+}
+@media (max-width: 767px) {
+  .login-layout { grid-template-columns: minmax(0, 1fr); }
+  .login-column { padding: 24px 24px 0; }
+  .form-region { padding: 56px 0 40px; }
+  .brand-panel { margin: 0 16px 16px; padding: 24px; border-radius: 28px; min-height: 280px; }
+  .church-emblem { height: 160px; }
+  .emblem-stage { padding: 12px 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: .01ms !important; animation-duration: .01ms !important; }
+}
