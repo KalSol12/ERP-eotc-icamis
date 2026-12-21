@@ -49,6 +49,36 @@ namespace EotcIcamis.Infrastructure.Persistence.Migrations.Identity
                     b.ToTable("actions", "identity");
                 });
 
+            modelBuilder.Entity("EotcIcamis.Identity.Domain.Module", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<bool>("IsEnabledByDefault")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Code")
+                        .IsUnique();
+
+                    b.ToTable("modules", "identity");
+                });
+
             modelBuilder.Entity("EotcIcamis.Identity.Domain.Page", b =>
                 {
                     b.Property<Guid>("Id")
@@ -80,6 +110,8 @@ namespace EotcIcamis.Infrastructure.Persistence.Migrations.Identity
 
                     b.HasIndex("Code")
                         .IsUnique();
+
+                    b.HasIndex("ModuleCode");
 
                     b.ToTable("pages", "identity");
                 });
@@ -307,6 +339,8 @@ namespace EotcIcamis.Infrastructure.Persistence.Migrations.Identity
 
                     b.HasIndex("PermissionId");
 
+                    b.HasIndex("ChurchId", "RoleId");
+
                     b.HasIndex("RoleId", "PermissionId")
                         .IsUnique();
 
@@ -344,8 +378,6 @@ namespace EotcIcamis.Infrastructure.Persistence.Migrations.Identity
                         .HasColumnType("uuid");
 
                     b.HasKey("Id");
-
-                    b.HasIndex("UserRoleAssignmentId");
 
                     b.HasIndex("ChurchId", "UserRoleAssignmentId");
 
@@ -430,9 +462,6 @@ namespace EotcIcamis.Infrastructure.Persistence.Migrations.Identity
                     b.Property<bool>("IsActive")
                         .HasColumnType("boolean");
 
-                    b.Property<bool>("IsDefault")
-                        .HasColumnType("boolean");
-
                     b.Property<DateTimeOffset?>("ModifiedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
@@ -447,10 +476,10 @@ namespace EotcIcamis.Infrastructure.Persistence.Migrations.Identity
 
                     b.HasKey("Id");
 
-                    b.HasIndex("UserId");
-
-                    b.HasIndex("ChurchId", "UserId")
+                    b.HasIndex("UserId")
                         .IsUnique();
+
+                    b.HasIndex("ChurchId", "PersonId");
 
                     b.ToTable("user_church_memberships", "identity");
                 });
@@ -493,7 +522,7 @@ namespace EotcIcamis.Infrastructure.Persistence.Migrations.Identity
 
                     b.HasKey("Id");
 
-                    b.HasIndex("RoleId");
+                    b.HasIndex("ChurchId", "RoleId");
 
                     b.HasIndex("ChurchId", "UserId");
 
@@ -508,13 +537,13 @@ namespace EotcIcamis.Infrastructure.Persistence.Migrations.Identity
                     b.HasOne("EotcIcamis.Identity.Domain.AppAction", null)
                         .WithMany()
                         .HasForeignKey("ActionId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.HasOne("EotcIcamis.Identity.Domain.Page", null)
                         .WithMany()
                         .HasForeignKey("PageId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
 
@@ -523,12 +552,13 @@ namespace EotcIcamis.Infrastructure.Persistence.Migrations.Identity
                     b.HasOne("EotcIcamis.Identity.Domain.Permission", null)
                         .WithMany()
                         .HasForeignKey("PermissionId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.HasOne("EotcIcamis.Identity.Domain.Role", null)
                         .WithMany()
-                        .HasForeignKey("RoleId")
+                        .HasForeignKey("ChurchId", "RoleId")
+                        .HasPrincipalKey("ChurchId", "Id")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
@@ -537,7 +567,8 @@ namespace EotcIcamis.Infrastructure.Persistence.Migrations.Identity
                 {
                     b.HasOne("EotcIcamis.Identity.Domain.UserRoleAssignment", null)
                         .WithMany()
-                        .HasForeignKey("UserRoleAssignmentId")
+                        .HasForeignKey("ChurchId", "UserRoleAssignmentId")
+                        .HasPrincipalKey("ChurchId", "Id")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
@@ -549,14 +580,28 @@ namespace EotcIcamis.Infrastructure.Persistence.Migrations.Identity
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.HasOne("EotcIcamis.Identity.Domain.Person", null)
+                        .WithMany()
+                        .HasForeignKey("ChurchId", "PersonId")
+                        .HasPrincipalKey("ChurchId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("EotcIcamis.Identity.Domain.UserRoleAssignment", b =>
                 {
                     b.HasOne("EotcIcamis.Identity.Domain.Role", null)
                         .WithMany()
-                        .HasForeignKey("RoleId")
+                        .HasForeignKey("ChurchId", "RoleId")
+                        .HasPrincipalKey("ChurchId", "Id")
                         .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("EotcIcamis.Identity.Domain.UserChurchMembership", null)
+                        .WithMany()
+                        .HasForeignKey("ChurchId", "UserId")
+                        .HasPrincipalKey("ChurchId", "UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 #pragma warning restore 612, 618

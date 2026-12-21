@@ -35,8 +35,8 @@ public class Person : TenantEntity
 
 /// <summary>
 /// The login identity (Blueprint section 9.1). Kept separate from <see cref="Person"/> so that a
-/// person may exist without a login. A user is a global identity that is linked to churches through
-/// <see cref="UserChurchMembership"/>, which is what keeps multi-church support possible.
+/// person may exist without a login. A user is a global identity that is linked to its church
+/// through <see cref="UserChurchMembership"/>.
 /// </summary>
 public class User : Entity, IAuditableEntity
 {
@@ -67,17 +67,15 @@ public class User : Entity, IAuditableEntity
 }
 
 /// <summary>
-/// Links a user to a church (Blueprint section 9.1). This is also the point at which a login is
-/// tied to a Person for that church, so a user in two churches can be a different natural person in
-/// each — or the same one, by reusing the PersonId.
+/// Links a user to the one church it belongs to (Blueprint section 9.1) and, optionally, to that
+/// church's <see cref="Person"/> record. One login account belongs to one church, so a user has at
+/// most one membership.
 /// </summary>
 public class UserChurchMembership : TenantEntity
 {
     public Guid UserId { get; set; }
 
     public Guid? PersonId { get; set; }
-
-    public bool IsDefault { get; set; }
 
     public bool IsActive { get; set; } = true;
 }

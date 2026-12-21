@@ -75,13 +75,38 @@ public static class OrganizationEndpoints
                         statusCode: StatusCodes.Status400BadRequest);
                 }
 
-                if (request.ParentId is { } parentId
-                    && !await db.OrganizationUnits.AnyAsync(unit => unit.Id == parentId, cancellationToken))
+                if (request.ParentId is { } parentId)
                 {
-                    return Results.Problem(
-                        title: "validation",
-                        detail: "The parent unit does not exist in this church.",
-                        statusCode: StatusCodes.Status400BadRequest);
+                    // Rule 6: the parent chain must be acyclic. The query filter already confines
+                    // this walk to the caller's church, so walking ParentId both proves the parent
+                    // exists and guarantees the new unit cannot be attached under its own subtree.
+                    var current = (Guid?)parentId;
+                    var walked = new HashSet<Guid>();
+                    while (current is { } ancestorId)
+                    {
+                        if (!walked.Add(ancestorId))
+                        {
+                            return Results.Problem(
+                                title: "validation",
+                                detail: "The parent unit hierarchy already contains a cycle.",
+                                statusCode: StatusCodes.Status400BadRequest);
+                        }
+
+                        var parent = await db.OrganizationUnits
+                            .Where(unit => unit.Id == ancestorId)
+                            .Select(unit => new { unit.ParentId })
+                            .FirstOrDefaultAsync(cancellationToken);
+
+                        if (parent is null)
+                        {
+                            return Results.Problem(
+                                title: "validation",
+                                detail: "The parent unit does not exist in this church.",
+                                statusCode: StatusCodes.Status400BadRequest);
+                        }
+
+                        current = parent.ParentId;
+                    }
                 }
 
                 var unit = new OrganizationUnit

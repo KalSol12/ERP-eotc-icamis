@@ -4,6 +4,7 @@ using EotcIcamis.Infrastructure.Seeding;
 using EotcIcamis.Infrastructure.Security;
 using EotcIcamis.WebApi.Authorization;
 using EotcIcamis.WebApi.Endpoints;
+using EotcIcamis.WebApi.Middleware;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.IdentityModel.Tokens;
@@ -75,6 +76,11 @@ app.UseSwaggerUI(options =>
     options.DocumentTitle = "EOTC ICAMIS Church ERP API";
 });
 
+// Wraps every endpoint in one unit of work: a write request commits its business change and its
+// audit entry together, and rolls both back if the request fails (Blueprint section 9.5). It runs
+// before authentication so that a context resolved during authorization joins the same transaction.
+app.UseMiddleware<UnitOfWorkMiddleware>();
+
 app.UseAuthentication();
 app.UseAuthorization();
 
@@ -101,7 +107,7 @@ app.Run();
 // immediately usable. A missing database must not stop the API from starting, hence the catch.
 static async Task TrySeedAsync(WebApplication app)
 {
-    using var scope = app.Services.CreateScope();
+    await using var scope = app.Services.CreateAsyncScope();
     var logger = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
     try
     {

@@ -9,8 +9,8 @@ public class OrganizationDbContext : AppDbContextBase
 {
     public const string Schema = "organization";
 
-    public OrganizationDbContext(DbContextOptions<OrganizationDbContext> options, ICurrentUser currentUser, IClock clock)
-        : base(options, currentUser, clock, "EotcIcamis.Infrastructure.Persistence.Configurations.Organization")
+    public OrganizationDbContext(DbContextOptions<OrganizationDbContext> options, ICurrentUser currentUser, IClock clock, UnitOfWork unitOfWork)
+        : base(options, currentUser, clock, unitOfWork, "EotcIcamis.Infrastructure.Persistence.Configurations.Organization")
     {
     }
 

@@ -24,7 +24,7 @@ public static class RbacEndpoints
     public sealed record CreatePersonRequest(
         string Code, string FirstName, string? FatherName, string? GrandfatherName, string FullName, string? Phone, string? Email);
 
-    public sealed record CreateUserRequest(string UserName, string Password, string DisplayName, Guid? PersonId, bool IsDefaultChurch = true);
+    public sealed record CreateUserRequest(string UserName, string Password, string DisplayName, Guid? PersonId);
 
     public sealed record ScopeRequest(Guid OrganizationUnitId, bool IncludeDescendants);
 
@@ -196,6 +196,10 @@ public static class RbacEndpoints
     {
         group.MapGet("/permissions", async (IdentityDbContext db, CancellationToken cancellationToken) =>
             {
+                var modules = await db.Modules
+                    .OrderBy(module => module.SortOrder)
+                    .Select(module => new { module.Id, module.Code, module.Name, module.SortOrder, module.IsEnabledByDefault })
+                    .ToListAsync(cancellationToken);
                 var pages = await db.Pages
                     .OrderBy(page => page.SortOrder)
                     .Select(page => new { page.Id, page.Code, page.Name, page.ModuleCode, page.SortOrder })
@@ -208,10 +212,10 @@ public static class RbacEndpoints
                     .Select(permission => new { permission.Id, permission.PageId, permission.ActionId })
                     .ToListAsync(cancellationToken);
 
-                return Results.Ok(new { pages, actions, permissions });
+                return Results.Ok(new { modules, pages, actions, permissions });
             })
             .RequirePermission(WellKnownPages.Permissions, PermissionAction.View)
-            .WithSummary("The global page and action catalogue with every permission pair.");
+            .WithSummary("The global module, page and action catalogue with every permission pair.");
     }
 
     private static void MapPeople(RouteGroupBuilder group)
@@ -305,7 +309,6 @@ public static class RbacEndpoints
                 {
                     UserId = user.Id,
                     PersonId = request.PersonId,
-                    IsDefault = request.IsDefaultChurch,
                 });
                 await db.SaveChangesAsync(cancellationToken);
 

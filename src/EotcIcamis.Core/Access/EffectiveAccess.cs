@@ -1,3 +1,5 @@
+using System.Collections.Frozen;
+
 namespace EotcIcamis.Core.Access;
 
 /// <summary>
@@ -17,8 +19,10 @@ public sealed class AccessGrant
     public AccessGrant(string roleCode, IReadOnlySet<PermissionKey> permissions, IReadOnlySet<Guid> organizationUnitIds)
     {
         RoleCode = roleCode;
-        Permissions = permissions;
-        OrganizationUnitIds = organizationUnitIds;
+        // Frozen copies so that the evaluated result cannot be mutated afterwards by a caller
+        // casting a set back to its mutable concrete type.
+        Permissions = permissions.ToFrozenSet();
+        OrganizationUnitIds = organizationUnitIds.ToFrozenSet();
     }
 
     public string RoleCode { get; }
@@ -36,6 +40,12 @@ public sealed class AccessGrant
 /// Approval eligibility is deliberately not represented here; it is evaluated per workflow stage
 /// by the workflow engine (Blueprint section 6), because approval is not part of the access set.
 /// </summary>
+/// <remarks>
+/// This type answers permission questions only. It does not know the requested record's church, nor
+/// whether the record's module is enabled for that church. Both remain the responsibility of the
+/// authorization/application layer, which must combine the answer here with the church-ownership
+/// and module-availability checks before allowing an operation (Blueprint sections 5.1, 5.2, 5.3).
+/// </remarks>
 public sealed class EffectiveAccess
 {
     public static readonly EffectiveAccess None = new(Guid.Empty, Array.Empty<AccessGrant>(), false);
@@ -45,23 +55,36 @@ public sealed class EffectiveAccess
         ChurchId = churchId;
         Grants = grants;
         IsChurchWideReader = isChurchWideReader;
-        Permissions = grants.SelectMany(g => g.Permissions).ToHashSet();
+        // Frozen so the union used for navigation cannot be mutated after evaluation.
+        Permissions = grants.SelectMany(g => g.Permissions).ToFrozenSet();
     }
 
     public Guid ChurchId { get; }
 
     public IReadOnlyList<AccessGrant> Grants { get; }
 
-    /// <summary>Every permission the user holds in any scope. Used to compose the navigation menu.</summary>
+    /// <summary>
+    /// Every permission the user holds in any scope. Intended for composing the navigation menu and
+    /// answering "does this user have access to any page in this module?". Never use it alone to
+    /// authorize an API operation: it is a union across roles and carries no organization scope.
+    /// Use <see cref="CanOnRecord"/> for record-level checks.
+    /// </summary>
     public IReadOnlySet<PermissionKey> Permissions { get; }
 
     /// <summary>
-    /// True when the user holds the Auditor role. Grants read-only access across all departments
-    /// within the church, without granting any write action (Blueprint section 5.3).
+    /// True when the user holds the Auditor role (derived from the assignments, never from a caller
+    /// flag). Grants read-only access across all departments within the church, without granting any
+    /// write action (Blueprint section 5.3). The carve-out still covers only View and Print; the
+    /// application layer must additionally confirm the record belongs to the active church and that
+    /// the record's module is enabled for that church.
     /// </summary>
     public bool IsChurchWideReader { get; }
 
-    /// <summary>Does the user hold this permission in any organization scope?</summary>
+    /// <summary>
+    /// Does the user hold this permission in at least one organization scope?
+    /// Use for menu composition and "may open this page at all?" questions. Do not use for
+    /// record-level authorization — it ignores scope. Use <see cref="CanOnRecord"/> for that.
+    /// </summary>
     public bool Can(string pageCode, PermissionAction action)
     {
         if (IsReadAction(action) && IsChurchWideReader)
@@ -75,7 +98,9 @@ public sealed class EffectiveAccess
 
     /// <summary>
     /// Does the user hold this permission on a record belonging to the given organization unit?
-    /// This is the record-level check required by Blueprint section 5.2.
+    /// This is the record-level check required by Blueprint section 5.2. It confirms the permission
+    /// and the scope match on the same assignment, but it does not confirm that the record's church
+    /// is the active church nor that the module is enabled; the application layer owns those checks.
     /// </summary>
     public bool CanOnRecord(string pageCode, PermissionAction action, Guid organizationUnitId)
     {

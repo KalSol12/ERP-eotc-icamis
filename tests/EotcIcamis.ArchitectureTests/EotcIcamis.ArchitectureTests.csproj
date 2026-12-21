@@ -21,6 +21,7 @@
     <ProjectReference Include="..\..\src\Features\EotcIcamis.Identity\EotcIcamis.Identity.csproj" />
     <ProjectReference Include="..\..\src\Features\EotcIcamis.Audit\EotcIcamis.Audit.csproj" />
     <ProjectReference Include="..\..\src\Features\EotcIcamis.Platform\EotcIcamis.Platform.csproj" />
+    <ProjectReference Include="..\..\src\Features\EotcIcamis.Workflow\EotcIcamis.Workflow.csproj" />
     <ProjectReference Include="..\..\src\EotcIcamis.Infrastructure\EotcIcamis.Infrastructure.csproj" />
   </ItemGroup>
 

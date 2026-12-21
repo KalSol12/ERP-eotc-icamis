@@ -22,6 +22,8 @@ public class PersonConfiguration : IEntityTypeConfiguration<Person>
         builder.Property(x => x.Gender).HasMaxLength(20);
         builder.HasIndex(x => new { x.ChurchId, x.Code }).IsUnique();
         builder.HasIndex(x => new { x.ChurchId, x.FullName });
+        // Principal key so that a reference to a person can be tenant-consistent.
+        builder.HasAlternateKey(x => new { x.ChurchId, x.Id });
     }
 }
 
@@ -46,11 +48,37 @@ public class UserChurchMembershipConfiguration : IEntityTypeConfiguration<UserCh
     {
         builder.ToTable("user_church_memberships", IdentityDbContext.Schema);
         builder.HasKey(x => x.Id);
-        builder.HasIndex(x => new { x.ChurchId, x.UserId }).IsUnique();
+
+        // One church per account: a login account has at most one membership.
+        builder.HasIndex(x => x.UserId).IsUnique();
+
+        // Principal key that user_role_assignments references, so an assignment can be tied to the
+        // account's church membership and therefore to the right church.
+        builder.HasAlternateKey(x => new { x.ChurchId, x.UserId });
+
         builder.HasOne<User>()
             .WithMany()
             .HasForeignKey(x => x.UserId)
             .OnDelete(DeleteBehavior.Cascade);
+
+        // The optional person link must point at a person of the same church.
+        builder.HasOne<Person>()
+            .WithMany()
+            .HasForeignKey(x => new { x.ChurchId, x.PersonId })
+            .HasPrincipalKey(x => new { x.ChurchId, x.Id })
+            .OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+public class ModuleConfiguration : IEntityTypeConfiguration<Module>
+{
+    public void Configure(EntityTypeBuilder<Module> builder)
+    {
+        builder.ToTable("modules", IdentityDbContext.Schema);
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.Code).HasMaxLength(50).IsRequired();
+        builder.Property(x => x.Name).HasMaxLength(200).IsRequired();
+        builder.HasIndex(x => x.Code).IsUnique();
     }
 }
 
@@ -64,6 +92,7 @@ public class PageConfiguration : IEntityTypeConfiguration<Page>
         builder.Property(x => x.Name).HasMaxLength(200).IsRequired();
         builder.Property(x => x.ModuleCode).HasMaxLength(50).IsRequired();
         builder.HasIndex(x => x.Code).IsUnique();
+        builder.HasIndex(x => x.ModuleCode);
     }
 }
 
@@ -86,8 +115,10 @@ public class PermissionConfiguration : IEntityTypeConfiguration<Permission>
         builder.ToTable("permissions", IdentityDbContext.Schema);
         builder.HasKey(x => x.Id);
         builder.HasIndex(x => new { x.PageId, x.ActionId }).IsUnique();
-        builder.HasOne<Page>().WithMany().HasForeignKey(x => x.PageId).OnDelete(DeleteBehavior.Cascade);
-        builder.HasOne<AppAction>().WithMany().HasForeignKey(x => x.ActionId).OnDelete(DeleteBehavior.Cascade);
+        // The shared catalogue must not be deleted out from under a role binding, so the catalogue
+        // side is restrictive: a page or action in use cannot be removed.
+        builder.HasOne<Page>().WithMany().HasForeignKey(x => x.PageId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<AppAction>().WithMany().HasForeignKey(x => x.ActionId).OnDelete(DeleteBehavior.Restrict);
     }
 }
 
@@ -101,6 +132,8 @@ public class RoleConfiguration : IEntityTypeConfiguration<Role>
         builder.Property(x => x.Name).HasMaxLength(200).IsRequired();
         builder.Property(x => x.Description).HasMaxLength(1000);
         builder.HasIndex(x => new { x.ChurchId, x.Code }).IsUnique();
+        // Principal key so that a reference to a role can be tenant-consistent.
+        builder.HasAlternateKey(x => new { x.ChurchId, x.Id });
     }
 }
 
@@ -111,8 +144,15 @@ public class RolePermissionConfiguration : IEntityTypeConfiguration<RolePermissi
         builder.ToTable("role_permissions", IdentityDbContext.Schema);
         builder.HasKey(x => x.Id);
         builder.HasIndex(x => new { x.RoleId, x.PermissionId }).IsUnique();
-        builder.HasOne<Role>().WithMany().HasForeignKey(x => x.RoleId).OnDelete(DeleteBehavior.Cascade);
-        builder.HasOne<Permission>().WithMany().HasForeignKey(x => x.PermissionId).OnDelete(DeleteBehavior.Cascade);
+
+        // The role binding belongs to a role of the same church.
+        builder.HasOne<Role>()
+            .WithMany()
+            .HasForeignKey(x => new { x.ChurchId, x.RoleId })
+            .HasPrincipalKey(x => new { x.ChurchId, x.Id })
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.HasOne<Permission>().WithMany().HasForeignKey(x => x.PermissionId).OnDelete(DeleteBehavior.Restrict);
     }
 }
 
@@ -124,7 +164,24 @@ public class UserRoleAssignmentConfiguration : IEntityTypeConfiguration<UserRole
         builder.HasKey(x => x.Id);
         builder.HasIndex(x => new { x.ChurchId, x.UserId });
         builder.HasIndex(x => new { x.ChurchId, x.UserId, x.RoleId }).IsUnique();
-        builder.HasOne<Role>().WithMany().HasForeignKey(x => x.RoleId).OnDelete(DeleteBehavior.Restrict);
+
+        // Referenced by scope_assignments, so the tenant-consistent principal key is declared here.
+        builder.HasAlternateKey(x => new { x.ChurchId, x.Id });
+
+        // The membership key folds UserId and ChurchId together, so an assignment can only exist for
+        // an account that is a member of that same church.
+        builder.HasOne<UserChurchMembership>()
+            .WithMany()
+            .HasForeignKey(x => new { x.ChurchId, x.UserId })
+            .HasPrincipalKey(x => new { x.ChurchId, x.UserId })
+            .OnDelete(DeleteBehavior.Cascade);
+
+        // The role must belong to the same church.
+        builder.HasOne<Role>()
+            .WithMany()
+            .HasForeignKey(x => new { x.ChurchId, x.RoleId })
+            .HasPrincipalKey(x => new { x.ChurchId, x.Id })
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }
 
@@ -135,9 +192,12 @@ public class ScopeAssignmentConfiguration : IEntityTypeConfiguration<ScopeAssign
         builder.ToTable("scope_assignments", IdentityDbContext.Schema);
         builder.HasKey(x => x.Id);
         builder.HasIndex(x => new { x.ChurchId, x.UserRoleAssignmentId });
+
+        // The scope belongs to an assignment of the same church.
         builder.HasOne<UserRoleAssignment>()
             .WithMany()
-            .HasForeignKey(x => x.UserRoleAssignmentId)
+            .HasForeignKey(x => new { x.ChurchId, x.UserRoleAssignmentId })
+            .HasPrincipalKey(x => new { x.ChurchId, x.Id })
             .OnDelete(DeleteBehavior.Cascade);
     }
 }

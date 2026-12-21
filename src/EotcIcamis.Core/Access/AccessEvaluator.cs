@@ -1,3 +1,5 @@
+using System.Collections.Frozen;
+
 namespace EotcIcamis.Core.Access;
 
 /// <summary>A role assignment as loaded from storage, before scope expansion.</summary>
@@ -19,22 +21,26 @@ public static class AccessEvaluator
     /// <param name="churchId">The church boundary of the request.</param>
     /// <param name="assignments">
     /// One entry per user-role assignment. The permissions of the role and the scope of that same
-    /// assignment are kept paired.
+    /// assignment are kept paired. The caller is responsible for having already restricted these
+    /// to active assignments that belong to <paramref name="churchId"/>; this method additionally
+    /// refuses to trust malformed entries, but it does not re-check activity or ownership.
     /// </param>
     /// <param name="organizationParentById">
-    /// The organization hierarchy of the church, mapping a unit to its parent, used to expand
-    /// <see cref="ScopeGrantData.IncludeDescendants"/>. A unit absent from this map is treated as
-    /// a root and still included.
+    /// The verified organization hierarchy of the church, mapping a unit to its parent, used to
+    /// expand <see cref="ScopeGrantData.IncludeDescendants"/>. Only units present in this map are
+    /// trusted: a scope unit that is absent (or <see cref="Guid.Empty"/>) is ignored, because it
+    /// cannot be proven to belong to this church and accepting it would widen the user's scope.
     /// </param>
-    /// <param name="isAuditor">
-    /// True when the user holds the Auditor role, which enables the read-only church-wide
-    /// carve-out in Blueprint section 5.3.
-    /// </param>
+    /// <remarks>
+    /// The church-wide read-only auditor carve-out (Blueprint section 5.3) is derived from the
+    /// assignments themselves — the user must actually hold the Auditor role — rather than being
+    /// supplied by the caller as a flag. A caller cannot fabricate auditor access for a user who
+    /// does not hold the role.
+    /// </remarks>
     public static EffectiveAccess Evaluate(
         Guid churchId,
         IReadOnlyCollection<RoleAssignmentData> assignments,
-        IReadOnlyDictionary<Guid, Guid?> organizationParentById,
-        bool isAuditor)
+        IReadOnlyDictionary<Guid, Guid?> organizationParentById)
     {
         ArgumentNullException.ThrowIfNull(assignments);
         ArgumentNullException.ThrowIfNull(organizationParentById);
@@ -46,30 +52,56 @@ public static class AccessEvaluator
         }
 
         var grants = new List<AccessGrant>(assignments.Count);
+        var isAuditor = false;
+
         foreach (var assignment in assignments)
         {
-            var units = ExpandScope(assignment.Scope, organizationParentById);
+            // Malformed data must never broaden access, so an unusable assignment is dropped
+            // rather than defaulted. The role code is the only thing that identifies the role,
+            // so an empty code cannot be matched against anything.
+            if (assignment?.Role is not { } role || string.IsNullOrWhiteSpace(role.RoleCode))
+            {
+                continue;
+            }
+
+            var permissions = role.Permissions is null
+                ? FrozenSet<PermissionKey>.Empty
+                : role.Permissions.Where(IsWellFormedPermission).ToFrozenSet();
+
+            if (role.RoleCode == WellKnownRoles.Auditor)
+            {
+                isAuditor = true;
+            }
+
             grants.Add(new AccessGrant(
-                assignment.Role.RoleCode,
-                assignment.Role.Permissions.ToHashSet(),
-                units));
+                role.RoleCode,
+                permissions,
+                ExpandScope(assignment.Scope, organizationParentById)));
         }
 
         return new EffectiveAccess(churchId, grants, isAuditor);
     }
 
     /// <summary>
-    /// Expands a set of scope assignments into the concrete set of organization units covered,
-    /// walking descendants where requested.
+    /// A permission key is usable only when it names a page and carries a defined action. An empty
+    /// page code or an out-of-range action cannot correspond to a row in the permission catalogue
+    /// and is therefore dropped instead of being carried into an authorization check.
     /// </summary>
-    private static HashSet<Guid> ExpandScope(
+    private static bool IsWellFormedPermission(PermissionKey key) =>
+        !string.IsNullOrWhiteSpace(key.PageCode) && Enum.IsDefined(key.Action);
+
+    /// <summary>
+    /// Expands a set of scope assignments into the concrete set of organization units covered,
+    /// walking descendants where requested. Only units present in the verified hierarchy are
+    /// trusted; unknown or empty unit ids are ignored.
+    /// </summary>
+    private static FrozenSet<Guid> ExpandScope(
         IReadOnlyCollection<ScopeGrantData> scope,
         IReadOnlyDictionary<Guid, Guid?> organizationParentById)
     {
-        var covered = new HashSet<Guid>();
-        if (scope.Count == 0)
+        if (scope is null || scope.Count == 0)
         {
-            return covered;
+            return FrozenSet<Guid>.Empty;
         }
 
         // Children indexed by parent, built once per evaluation.
@@ -90,8 +122,22 @@ public static class AccessEvaluator
             children.Add(unitId);
         }
 
+        var covered = new HashSet<Guid>();
         foreach (var entry in scope)
         {
+            if (entry is null)
+            {
+                continue;
+            }
+
+            // Reject anything the verified hierarchy does not vouch for: Guid.Empty, and units
+            // that belong to another church (and so are absent from this church's map).
+            if (entry.OrganizationUnitId == Guid.Empty
+                || !organizationParentById.ContainsKey(entry.OrganizationUnitId))
+            {
+                continue;
+            }
+
             covered.Add(entry.OrganizationUnitId);
             if (!entry.IncludeDescendants)
             {
@@ -119,7 +165,7 @@ public static class AccessEvaluator
             }
         }
 
-        return covered;
+        return covered.ToFrozenSet();
     }
 }
 

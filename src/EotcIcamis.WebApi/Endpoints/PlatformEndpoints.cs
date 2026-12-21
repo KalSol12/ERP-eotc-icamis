@@ -15,7 +15,7 @@ namespace EotcIcamis.WebApi.Endpoints;
 /// </summary>
 public static class PlatformEndpoints
 {
-    public sealed record ConfigureSequenceRequest(string Prefix, int Padding, int StartValue = 1);
+    public sealed record ConfigureSequenceRequest(Guid FiscalPeriodId, string Prefix, int Padding, int StartValue = 1);
 
     public static IEndpointRouteBuilder MapPlatformEndpoints(this IEndpointRouteBuilder app)
     {
@@ -30,7 +30,7 @@ public static class PlatformEndpoints
                     {
                         sequence.Id,
                         sequence.DocumentType,
-                        sequence.FiscalYear,
+                        sequence.FiscalPeriodId,
                         sequence.Prefix,
                         sequence.NextValue,
                         sequence.Padding,
@@ -52,7 +52,7 @@ public static class PlatformEndpoints
                 }
 
                 await sequences.ConfigureAsync(
-                    churchId, documentType, request.Prefix, request.Padding, request.StartValue, cancellationToken);
+                    churchId, documentType, request.FiscalPeriodId, request.Prefix, request.Padding, request.StartValue, cancellationToken);
                 return Results.NoContent();
             })
             .RequirePermission(WellKnownPages.NumberSequences, PermissionAction.Edit)
@@ -60,6 +60,7 @@ public static class PlatformEndpoints
 
         group.MapPost("/number-sequences/{documentType}/next", async (
                 string documentType,
+                Guid fiscalPeriodId,
                 INumberSequenceService sequences,
                 ICurrentUser currentUser,
                 CancellationToken cancellationToken) =>
@@ -69,8 +70,8 @@ public static class PlatformEndpoints
                     return Results.Unauthorized();
                 }
 
-                var number = await sequences.NextAsync(churchId, documentType, cancellationToken);
-                return Results.Ok(new { documentType, number });
+                var number = await sequences.NextAsync(churchId, documentType, fiscalPeriodId, cancellationToken);
+                return Results.Ok(new { documentType, fiscalPeriodId, number });
             })
             .RequirePermission(WellKnownPages.NumberSequences, PermissionAction.Edit)
             .WithSummary("Reserve the next document number.")

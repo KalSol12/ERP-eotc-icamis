@@ -8,7 +8,13 @@ namespace EotcIcamis.Core.Primitives;
 /// </summary>
 public abstract class Entity
 {
-    public Guid Id { get; set; } = Guid.CreateVersion7();
+    /// <summary>
+    /// The entity's identifier, generated once on construction. It is immutable afterwards: a
+    /// persisted aggregate is always identified by the same value, so nothing outside the entity
+    /// (and the persistence layer materialising an existing row) can change it. EF Core assigns it
+    /// through the private setter when it reads a row back.
+    /// </summary>
+    public Guid Id { get; private set; } = Guid.CreateVersion7();
 }
 
 /// <summary>

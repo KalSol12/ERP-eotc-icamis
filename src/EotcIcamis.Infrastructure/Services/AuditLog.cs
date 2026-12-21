@@ -23,9 +23,32 @@ public sealed class AuditLog : IAuditLog
 
     public async Task WriteAsync(AuditRecord record, CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(record);
+        Require(record.Action, nameof(record.Action));
+        Require(record.EntityName, nameof(record.EntityName));
+        Require(record.EntityId, nameof(record.EntityId));
+
+        // An authenticated caller may only write audit for the church it is operating in; otherwise
+        // one church's user could file records under another church's id. Pre-login events (sign-in
+        // and sign-out) run with no ambient church and carry an explicit, already-validated ChurchId.
+        if (_currentUser.ChurchId is { } ambientChurchId
+            && record.ChurchId is { } explicitChurchId
+            && explicitChurchId != ambientChurchId)
+        {
+            throw new InvalidOperationException(
+                "An audit record cannot be written for a church other than the caller's own.");
+        }
+
+        // Never fall back to Guid.Empty: an entry that cannot be tied to a church is a bug, not a
+        // system event. Callers record out-of-band events with an explicit ChurchId.
+        var churchId = record.ChurchId
+            ?? _currentUser.ChurchId
+            ?? throw new InvalidOperationException(
+                "An audit record requires a church id: pass ChurchId or write inside an authenticated church context.");
+
         _db.AuditEntries.Add(new AuditEntry
         {
-            ChurchId = record.ChurchId ?? _currentUser.ChurchId ?? Guid.Empty,
+            ChurchId = churchId,
             Action = record.Action,
             EntityName = record.EntityName,
             EntityId = record.EntityId,
@@ -38,5 +61,13 @@ public sealed class AuditLog : IAuditLog
         });
 
         await _db.SaveChangesAsync(cancellationToken);
+    }
+
+    private static void Require(string value, string name)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            throw new ArgumentException($"An audit record requires a non-empty {name}.", name);
+        }
     }
 }

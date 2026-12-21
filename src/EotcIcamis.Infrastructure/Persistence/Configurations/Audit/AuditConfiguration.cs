@@ -17,7 +17,12 @@ public class AuditEntryConfiguration : IEntityTypeConfiguration<AuditEntry>
         builder.Property(x => x.IpAddress).HasMaxLength(64);
         builder.Property(x => x.OldValues).HasColumnType("jsonb");
         builder.Property(x => x.NewValues).HasColumnType("jsonb");
+        // Church audit history, and entity history such as every change to one voucher.
         builder.HasIndex(x => new { x.ChurchId, x.OccurredAtUtc });
         builder.HasIndex(x => new { x.EntityName, x.EntityId });
+
+        // User activity history, and the full trail of one approval workflow.
+        builder.HasIndex(x => new { x.ChurchId, x.ActorUserId, x.OccurredAtUtc });
+        builder.HasIndex(x => x.WorkflowInstanceId);
     }
 }

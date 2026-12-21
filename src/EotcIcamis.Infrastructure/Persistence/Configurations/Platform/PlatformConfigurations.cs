@@ -11,9 +11,8 @@ public class NumberSequenceConfiguration : IEntityTypeConfiguration<NumberSequen
         builder.ToTable("number_sequences", PlatformDbContext.Schema);
         builder.HasKey(x => x.Id);
         builder.Property(x => x.DocumentType).HasMaxLength(100).IsRequired();
-        builder.Property(x => x.FiscalYear).HasMaxLength(20).IsRequired();
         builder.Property(x => x.Prefix).HasMaxLength(50).IsRequired();
-        builder.HasIndex(x => new { x.ChurchId, x.DocumentType, x.FiscalYear }).IsUnique();
+        builder.HasIndex(x => new { x.ChurchId, x.DocumentType, x.FiscalPeriodId }).IsUnique();
     }
 }
 

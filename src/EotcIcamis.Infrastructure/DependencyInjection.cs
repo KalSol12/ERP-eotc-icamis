@@ -17,9 +17,6 @@ public static class DependencyInjection
 {
     public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
     {
-        var connectionString = configuration.GetConnectionString("Default")
-            ?? throw new InvalidOperationException("Connection string 'Default' is not configured.");
-
         services.AddHttpContextAccessor();
 
         services.AddSingleton<IClock, SystemClock>();
@@ -31,24 +28,39 @@ public static class DependencyInjection
         services.AddScoped<IOrganizationDirectory, OrganizationDirectory>();
         services.AddScoped<IAuditLog, AuditLog>();
         services.AddScoped<INumberSequenceService, NumberSequenceService>();
+        services.AddScoped<IApproverDirectory, ApproverDirectory>();
+        services.AddScoped<IWorkflowEngine, WorkflowEngine>();
         services.AddScoped<IPermissionResolver, PermissionResolver>();
         services.AddScoped<AuthService>();
         services.AddScoped<PlatformSeeder>();
 
+        // One connection and one transaction per request, shared by every module context so that a
+        // business change and its audit entry commit together (Blueprint section 9.5).
+        services.AddScoped<UnitOfWork>();
+        services.AddScoped<IUnitOfWork>(provider => provider.GetRequiredService<UnitOfWork>());
+
         services.Configure<JwtOptions>(configuration.GetSection(JwtOptions.SectionName));
         services.AddSingleton<JwtTokenService>();
 
-        services.AddDbContext<OrganizationDbContext>(options => options.UseNpgsql(
-            connectionString, npgsql => npgsql.MigrationsAssembly(typeof(OrganizationDbContext).Assembly.FullName)));
+        services.AddDbContext<OrganizationDbContext>((provider, options) => options.UseNpgsql(
+            provider.GetRequiredService<UnitOfWork>().Connection,
+            npgsql => npgsql.MigrationsAssembly(typeof(OrganizationDbContext).Assembly.FullName)));
 
-        services.AddDbContext<IdentityDbContext>(options => options.UseNpgsql(
-            connectionString, npgsql => npgsql.MigrationsAssembly(typeof(IdentityDbContext).Assembly.FullName)));
+        services.AddDbContext<IdentityDbContext>((provider, options) => options.UseNpgsql(
+            provider.GetRequiredService<UnitOfWork>().Connection,
+            npgsql => npgsql.MigrationsAssembly(typeof(IdentityDbContext).Assembly.FullName)));
 
-        services.AddDbContext<AuditDbContext>(options => options.UseNpgsql(
-            connectionString, npgsql => npgsql.MigrationsAssembly(typeof(AuditDbContext).Assembly.FullName)));
+        services.AddDbContext<AuditDbContext>((provider, options) => options.UseNpgsql(
+            provider.GetRequiredService<UnitOfWork>().Connection,
+            npgsql => npgsql.MigrationsAssembly(typeof(AuditDbContext).Assembly.FullName)));
 
-        services.AddDbContext<PlatformDbContext>(options => options.UseNpgsql(
-            connectionString, npgsql => npgsql.MigrationsAssembly(typeof(PlatformDbContext).Assembly.FullName)));
+        services.AddDbContext<PlatformDbContext>((provider, options) => options.UseNpgsql(
+            provider.GetRequiredService<UnitOfWork>().Connection,
+            npgsql => npgsql.MigrationsAssembly(typeof(PlatformDbContext).Assembly.FullName)));
+
+        services.AddDbContext<WorkflowDbContext>((provider, options) => options.UseNpgsql(
+            provider.GetRequiredService<UnitOfWork>().Connection,
+            npgsql => npgsql.MigrationsAssembly(typeof(WorkflowDbContext).Assembly.FullName)));
 
         return services;
     }

@@ -155,10 +155,10 @@ namespace EotcIcamis.Infrastructure.Persistence.Migrations.Organization
 
                     b.HasKey("Id");
 
-                    b.HasIndex("OrganizationUnitId");
-
                     b.HasIndex("ChurchId", "Code")
                         .IsUnique();
+
+                    b.HasIndex("ChurchId", "OrganizationUnitId");
 
                     b.ToTable("committees", "organization");
                 });
@@ -205,8 +205,6 @@ namespace EotcIcamis.Infrastructure.Persistence.Migrations.Organization
                         .HasColumnType("date");
 
                     b.HasKey("Id");
-
-                    b.HasIndex("CommitteeId");
 
                     b.HasIndex("ChurchId", "CommitteeId", "PersonId");
 
@@ -299,8 +297,6 @@ namespace EotcIcamis.Infrastructure.Persistence.Migrations.Organization
 
                     b.HasKey("Id");
 
-                    b.HasIndex("OrganizationTypeId");
-
                     b.HasIndex("ChurchId", "OrganizationTypeId", "ModuleCode")
                         .IsUnique();
 
@@ -356,12 +352,12 @@ namespace EotcIcamis.Infrastructure.Persistence.Migrations.Organization
 
                     b.HasKey("Id");
 
-                    b.HasIndex("OrganizationTypeId");
-
-                    b.HasIndex("ParentId");
-
                     b.HasIndex("ChurchId", "Code")
                         .IsUnique();
+
+                    b.HasIndex("ChurchId", "OrganizationTypeId");
+
+                    b.HasIndex("ChurchId", "ParentId");
 
                     b.ToTable("organization_units", "organization");
                 });
@@ -416,6 +412,8 @@ namespace EotcIcamis.Infrastructure.Persistence.Migrations.Organization
                     b.HasIndex("ChurchId", "Code")
                         .IsUnique();
 
+                    b.HasIndex("ChurchId", "OrganizationTypeId");
+
                     b.ToTable("positions", "organization");
                 });
 
@@ -463,66 +461,134 @@ namespace EotcIcamis.Infrastructure.Persistence.Migrations.Organization
 
                     b.HasKey("Id");
 
-                    b.HasIndex("OrganizationUnitId");
-
-                    b.HasIndex("PositionId");
+                    b.HasIndex("ChurchId", "PositionId");
 
                     b.HasIndex("ChurchId", "OrganizationUnitId", "PersonId");
 
                     b.ToTable("position_assignments", "organization");
                 });
 
+            modelBuilder.Entity("EotcIcamis.Organization.Domain.ChurchModuleEnablement", b =>
+                {
+                    b.HasOne("EotcIcamis.Organization.Domain.Church", null)
+                        .WithMany()
+                        .HasForeignKey("ChurchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("EotcIcamis.Organization.Domain.Committee", b =>
                 {
+                    b.HasOne("EotcIcamis.Organization.Domain.Church", null)
+                        .WithMany()
+                        .HasForeignKey("ChurchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.HasOne("EotcIcamis.Organization.Domain.OrganizationUnit", null)
                         .WithMany()
-                        .HasForeignKey("OrganizationUnitId")
+                        .HasForeignKey("ChurchId", "OrganizationUnitId")
+                        .HasPrincipalKey("ChurchId", "Id")
                         .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("EotcIcamis.Organization.Domain.CommitteeMembership", b =>
                 {
+                    b.HasOne("EotcIcamis.Organization.Domain.Church", null)
+                        .WithMany()
+                        .HasForeignKey("ChurchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.HasOne("EotcIcamis.Organization.Domain.Committee", null)
                         .WithMany()
-                        .HasForeignKey("CommitteeId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .HasForeignKey("ChurchId", "CommitteeId")
+                        .HasPrincipalKey("ChurchId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("EotcIcamis.Organization.Domain.OrganizationType", b =>
+                {
+                    b.HasOne("EotcIcamis.Organization.Domain.Church", null)
+                        .WithMany()
+                        .HasForeignKey("ChurchId")
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
 
             modelBuilder.Entity("EotcIcamis.Organization.Domain.OrganizationTypeModule", b =>
                 {
+                    b.HasOne("EotcIcamis.Organization.Domain.Church", null)
+                        .WithMany()
+                        .HasForeignKey("ChurchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.HasOne("EotcIcamis.Organization.Domain.OrganizationType", null)
                         .WithMany()
-                        .HasForeignKey("OrganizationTypeId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .HasForeignKey("ChurchId", "OrganizationTypeId")
+                        .HasPrincipalKey("ChurchId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
 
             modelBuilder.Entity("EotcIcamis.Organization.Domain.OrganizationUnit", b =>
                 {
+                    b.HasOne("EotcIcamis.Organization.Domain.Church", null)
+                        .WithMany()
+                        .HasForeignKey("ChurchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.HasOne("EotcIcamis.Organization.Domain.OrganizationType", null)
                         .WithMany()
-                        .HasForeignKey("OrganizationTypeId")
+                        .HasForeignKey("ChurchId", "OrganizationTypeId")
+                        .HasPrincipalKey("ChurchId", "Id")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.HasOne("EotcIcamis.Organization.Domain.OrganizationUnit", null)
                         .WithMany()
-                        .HasForeignKey("ParentId")
+                        .HasForeignKey("ChurchId", "ParentId")
+                        .HasPrincipalKey("ChurchId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("EotcIcamis.Organization.Domain.Position", b =>
+                {
+                    b.HasOne("EotcIcamis.Organization.Domain.Church", null)
+                        .WithMany()
+                        .HasForeignKey("ChurchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("EotcIcamis.Organization.Domain.OrganizationType", null)
+                        .WithMany()
+                        .HasForeignKey("ChurchId", "OrganizationTypeId")
+                        .HasPrincipalKey("ChurchId", "Id")
                         .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("EotcIcamis.Organization.Domain.PositionAssignment", b =>
                 {
+                    b.HasOne("EotcIcamis.Organization.Domain.Church", null)
+                        .WithMany()
+                        .HasForeignKey("ChurchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.HasOne("EotcIcamis.Organization.Domain.OrganizationUnit", null)
                         .WithMany()
-                        .HasForeignKey("OrganizationUnitId")
+                        .HasForeignKey("ChurchId", "OrganizationUnitId")
+                        .HasPrincipalKey("ChurchId", "Id")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.HasOne("EotcIcamis.Organization.Domain.Position", null)
                         .WithMany()
-                        .HasForeignKey("PositionId")
+                        .HasForeignKey("ChurchId", "PositionId")
+                        .HasPrincipalKey("ChurchId", "Id")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

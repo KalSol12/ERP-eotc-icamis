@@ -11,61 +11,100 @@ namespace EotcIcamis.Infrastructure.Services;
 /// <summary>
 /// Gap-free document numbering (Blueprint section 13.1). The counter is advanced with a single
 /// atomic <c>UPDATE … RETURNING</c> inside a transaction, so two concurrent callers cannot reserve
-/// the same number and a rolled-back transaction does not consume one.
+/// the same number and a rolled-back transaction does not consume one. The sequence is keyed by
+/// church, document type and fiscal period, so numbering never continues across periods.
 /// </summary>
 public sealed class NumberSequenceService : INumberSequenceService
 {
     private readonly PlatformDbContext _db;
-    private readonly IClock _clock;
+    private readonly UnitOfWork _unitOfWork;
 
-    public NumberSequenceService(PlatformDbContext db, IClock clock)
+    public NumberSequenceService(PlatformDbContext db, UnitOfWork unitOfWork)
     {
         _db = db;
-        _clock = clock;
+        _unitOfWork = unitOfWork;
     }
 
-    public async Task<string> NextAsync(Guid churchId, string documentType, CancellationToken cancellationToken = default)
+    public async Task<string> NextAsync(
+        Guid churchId,
+        string documentType,
+        Guid fiscalPeriodId,
+        CancellationToken cancellationToken = default)
     {
-        var fiscalYear = await ResolveFiscalYearAsync(churchId, cancellationToken);
-
-        await using var transaction = await _db.Database.BeginTransactionAsync(cancellationToken);
-
-        var sequence = await _db.NumberSequences
-            .IgnoreQueryFilters()
-            .FirstOrDefaultAsync(
-                x => x.ChurchId == churchId && x.DocumentType == documentType && x.FiscalYear == fiscalYear,
-                cancellationToken);
-
-        if (sequence is null)
+        var period = await ResolvePeriodAsync(churchId, fiscalPeriodId, cancellationToken);
+        if (!period.IsOpenForPosting)
         {
-            sequence = new NumberSequence
-            {
-                ChurchId = churchId,
-                DocumentType = documentType,
-                FiscalYear = fiscalYear,
-                Prefix = DefaultPrefix(documentType),
-                Padding = 4,
-                NextValue = 1,
-            };
-
-            _db.NumberSequences.Add(sequence);
-            await _db.SaveChangesAsync(cancellationToken);
+            throw new InvalidOperationException(
+                $"Fiscal period '{period.Name}' is {period.State} and is not open for posting.");
         }
 
-        var value = await IncrementAndReturnAsync(churchId, documentType, fiscalYear, cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
+        // Inside a request the reservation joins the caller's transaction, so the number commits with
+        // the document that uses it. Outside one (for example during seeding) the service owns the
+        // transaction, so a later failure never leaves a consumed number behind.
+        var ownsTransaction = !_unitOfWork.HasTransaction;
+        if (ownsTransaction)
+        {
+            await _unitOfWork.BeginAsync(cancellationToken);
+        }
 
-        return sequence.Format(value);
+        EnlistPlatformContext();
+
+        try
+        {
+            var sequence = await _db.NumberSequences
+                .IgnoreQueryFilters()
+                .FirstOrDefaultAsync(
+                    x => x.ChurchId == churchId && x.DocumentType == documentType && x.FiscalPeriodId == fiscalPeriodId,
+                    cancellationToken);
+
+            if (sequence is null)
+            {
+                sequence = new NumberSequence
+                {
+                    ChurchId = churchId,
+                    DocumentType = documentType,
+                    FiscalPeriodId = fiscalPeriodId,
+                    Prefix = DefaultPrefix(documentType),
+                    Padding = 4,
+                    NextValue = 1,
+                };
+
+                _db.NumberSequences.Add(sequence);
+                await _db.SaveChangesAsync(cancellationToken);
+            }
+
+            var value = await IncrementAndReturnAsync(churchId, documentType, fiscalPeriodId, cancellationToken);
+
+            if (ownsTransaction)
+            {
+                await _unitOfWork.CommitAsync(cancellationToken);
+            }
+
+            return sequence.Format(value);
+        }
+        catch
+        {
+            if (ownsTransaction)
+            {
+                await _unitOfWork.RollbackAsync(cancellationToken);
+            }
+
+            throw;
+        }
     }
 
-    public async Task<string?> PeekAsync(Guid churchId, string documentType, CancellationToken cancellationToken = default)
+    public async Task<string?> PeekAsync(
+        Guid churchId,
+        string documentType,
+        Guid fiscalPeriodId,
+        CancellationToken cancellationToken = default)
     {
-        var fiscalYear = await ResolveFiscalYearAsync(churchId, cancellationToken);
+        await ResolvePeriodAsync(churchId, fiscalPeriodId, cancellationToken);
 
         var sequence = await _db.NumberSequences
             .IgnoreQueryFilters()
             .FirstOrDefaultAsync(
-                x => x.ChurchId == churchId && x.DocumentType == documentType && x.FiscalYear == fiscalYear,
+                x => x.ChurchId == churchId && x.DocumentType == documentType && x.FiscalPeriodId == fiscalPeriodId,
                 cancellationToken);
 
         return sequence?.Format(sequence.NextValue);
@@ -74,6 +113,7 @@ public sealed class NumberSequenceService : INumberSequenceService
     public async Task ConfigureAsync(
         Guid churchId,
         string documentType,
+        Guid fiscalPeriodId,
         string prefix,
         int padding,
         int startValue = 1,
@@ -84,12 +124,12 @@ public sealed class NumberSequenceService : INumberSequenceService
             throw new ArgumentOutOfRangeException(nameof(padding), "Padding must be at least 1.");
         }
 
-        var fiscalYear = await ResolveFiscalYearAsync(churchId, cancellationToken);
+        await ResolvePeriodAsync(churchId, fiscalPeriodId, cancellationToken);
 
         var sequence = await _db.NumberSequences
             .IgnoreQueryFilters()
             .FirstOrDefaultAsync(
-                x => x.ChurchId == churchId && x.DocumentType == documentType && x.FiscalYear == fiscalYear,
+                x => x.ChurchId == churchId && x.DocumentType == documentType && x.FiscalPeriodId == fiscalPeriodId,
                 cancellationToken);
 
         if (sequence is null)
@@ -98,7 +138,7 @@ public sealed class NumberSequenceService : INumberSequenceService
             {
                 ChurchId = churchId,
                 DocumentType = documentType,
-                FiscalYear = fiscalYear,
+                FiscalPeriodId = fiscalPeriodId,
                 Prefix = prefix,
                 Padding = padding,
                 NextValue = startValue,
@@ -114,28 +154,42 @@ public sealed class NumberSequenceService : INumberSequenceService
         await _db.SaveChangesAsync(cancellationToken);
     }
 
-    private async Task<string> ResolveFiscalYearAsync(Guid churchId, CancellationToken cancellationToken)
+    /// <summary>
+    /// Binds the platform context to the ambient transaction before the raw <c>UPDATE … RETURNING</c>
+    /// runs, so that the reservation is part of the same transaction as the document that uses it.
+    /// </summary>
+    private void EnlistPlatformContext()
     {
-        var today = DateOnly.FromDateTime(_clock.UtcNow.UtcDateTime);
+        if (_unitOfWork.Transaction is { } transaction && _db.Database.CurrentTransaction is null)
+        {
+            _db.Database.UseTransaction(transaction);
+        }
+    }
 
+    private async Task<FiscalPeriod> ResolvePeriodAsync(
+        Guid churchId,
+        Guid fiscalPeriodId,
+        CancellationToken cancellationToken)
+    {
         var period = await _db.FiscalPeriods
             .IgnoreQueryFilters()
-            .Where(period => period.ChurchId == churchId
-                             && period.StartDate <= today
-                             && period.EndDate >= today
-                             && (period.State == FiscalPeriodState.Open || period.State == FiscalPeriodState.Closing))
-            .OrderByDescending(period => period.StartDate)
-            .FirstOrDefaultAsync(cancellationToken);
+            .FirstOrDefaultAsync(
+                period => period.Id == fiscalPeriodId && period.ChurchId == churchId,
+                cancellationToken);
 
-        // Falls back to the Gregorian year until the Ethiopian fiscal calendar lands with the
-        // localization workstream (Blueprint section 8).
-        return period?.FiscalYear ?? _clock.UtcNow.Year.ToString();
+        if (period is null)
+        {
+            throw new InvalidOperationException(
+                $"Fiscal period '{fiscalPeriodId}' was not found for church '{churchId}'.");
+        }
+
+        return period;
     }
 
     private async Task<long> IncrementAndReturnAsync(
         Guid churchId,
         string documentType,
-        string fiscalYear,
+        Guid fiscalPeriodId,
         CancellationToken cancellationToken)
     {
         var connection = _db.Database.GetDbConnection();
@@ -149,18 +203,18 @@ public sealed class NumberSequenceService : INumberSequenceService
         command.CommandText =
             "UPDATE platform.number_sequences " +
             "SET \"NextValue\" = \"NextValue\" + 1 " +
-            "WHERE \"ChurchId\" = @churchId AND \"DocumentType\" = @documentType AND \"FiscalYear\" = @fiscalYear " +
+            "WHERE \"ChurchId\" = @churchId AND \"DocumentType\" = @documentType AND \"FiscalPeriodId\" = @fiscalPeriodId " +
             "RETURNING \"NextValue\" - 1";
 
         AddParameter(command, "@churchId", churchId);
         AddParameter(command, "@documentType", documentType);
-        AddParameter(command, "@fiscalYear", fiscalYear);
+        AddParameter(command, "@fiscalPeriodId", fiscalPeriodId);
 
         var result = await command.ExecuteScalarAsync(cancellationToken);
         if (result is null || result is DBNull)
         {
             throw new InvalidOperationException(
-                $"Number sequence for '{documentType}' in fiscal year '{fiscalYear}' was not found.");
+                $"Number sequence for '{documentType}' in fiscal period '{fiscalPeriodId}' was not found.");
         }
 
         return Convert.ToInt64(result);

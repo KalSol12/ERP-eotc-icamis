@@ -83,9 +83,13 @@ namespace EotcIcamis.Infrastructure.Persistence.Migrations.Audit
 
                     b.HasKey("Id");
 
+                    b.HasIndex("WorkflowInstanceId");
+
                     b.HasIndex("ChurchId", "OccurredAtUtc");
 
                     b.HasIndex("EntityName", "EntityId");
+
+                    b.HasIndex("ChurchId", "ActorUserId", "OccurredAtUtc");
 
                     b.ToTable("audit_entries", "audit");
                 });

@@ -12,10 +12,10 @@ public class NumberSequence : TenantEntity
     public string DocumentType { get; set; } = string.Empty;
 
     /// <summary>
-    /// Fiscal period key the sequence resets on, for example "2026/27". Held as text so that the
-    /// Ethiopian fiscal year (which begins on Hamle 1) can be represented without a date.
+    /// Fiscal period the sequence belongs to. Numbering is keyed by church, document type and fiscal
+    /// period, so a new period starts a fresh sequence and numbers never continue across periods.
     /// </summary>
-    public string FiscalYear { get; set; } = string.Empty;
+    public Guid FiscalPeriodId { get; set; }
 
     public string Prefix { get; set; } = string.Empty;
 

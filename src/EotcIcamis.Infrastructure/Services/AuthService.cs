@@ -87,20 +87,22 @@ public sealed class AuthService
             return Result.Failure<AuthResult>(Error.Validation("Invalid user name or password."));
         }
 
-        var memberships = await _db.UserChurchMemberships
+        // One login account belongs to one church, so there is at most one active membership to read.
+        var membership = await _db.UserChurchMemberships
             .IgnoreQueryFilters()
-            .Where(membership => membership.UserId == user.Id && membership.IsActive)
-            .ToListAsync(cancellationToken);
+            .FirstOrDefaultAsync(m => m.UserId == user.Id && m.IsActive, cancellationToken);
 
-        if (memberships.Count == 0)
+        if (membership is null)
         {
             return Result.Failure<AuthResult>(Error.Forbidden("This user does not belong to any church."));
         }
 
-        var selectedChurchId = churchId
-                               ?? (memberships.FirstOrDefault(membership => membership.IsDefault) ?? memberships[0]).ChurchId;
+        if (!await IsLinkedPersonActiveAsync(membership, cancellationToken))
+        {
+            return Result.Failure<AuthResult>(Error.Forbidden("The person record linked to this account has been deactivated."));
+        }
 
-        if (memberships.All(membership => membership.ChurchId != selectedChurchId))
+        if (churchId is { } requestedChurchId && requestedChurchId != membership.ChurchId)
         {
             return Result.Failure<AuthResult>(Error.Forbidden("This user is not a member of the requested church."));
         }
@@ -108,9 +110,9 @@ public sealed class AuthService
         user.FailedAccessCount = 0;
         user.LockoutEndUtc = null;
 
-        var result = await IssueTokensAsync(user, selectedChurchId, ipAddress, cancellationToken);
+        var result = await IssueTokensAsync(user, membership.ChurchId, ipAddress, cancellationToken);
         await _auditLog.WriteAsync(
-            new AuditRecord("Login", "User", user.Id.ToString(), selectedChurchId, user.Id, user.UserName, null, null),
+            new AuditRecord("Login", "User", user.Id.ToString(), membership.ChurchId, user.Id, user.UserName, null, null),
             cancellationToken);
 
         return Result.Success(result);
@@ -142,13 +144,16 @@ public sealed class AuthService
 
         var membership = await _db.UserChurchMemberships
             .IgnoreQueryFilters()
-            .Where(m => m.UserId == user.Id && m.IsActive)
-            .OrderByDescending(m => m.IsDefault)
-            .FirstOrDefaultAsync(cancellationToken);
+            .FirstOrDefaultAsync(m => m.UserId == user.Id && m.IsActive, cancellationToken);
 
         if (membership is null)
         {
             return Result.Failure<AuthResult>(Error.Forbidden("This user does not belong to any church."));
+        }
+
+        if (!await IsLinkedPersonActiveAsync(membership, cancellationToken))
+        {
+            return Result.Failure<AuthResult>(Error.Forbidden("The person record linked to this account has been deactivated."));
         }
 
         // Rotate: revoke the presented token and issue a fresh one.
@@ -194,6 +199,28 @@ public sealed class AuthService
         {
             await _db.SaveChangesAsync(cancellationToken);
         }
+    }
+
+    /// <summary>
+    /// A membership may link the login account to a Person record (Blueprint section 9.1). When it
+    /// does, a deactivated person record disables access even though the login account itself is
+    /// still active: Person, User and membership carry independent active flags, so all three are
+    /// checked. A missing person record fails closed.
+    /// </summary>
+    private async Task<bool> IsLinkedPersonActiveAsync(
+        UserChurchMembership membership,
+        CancellationToken cancellationToken)
+    {
+        if (membership.PersonId is not { } personId)
+        {
+            return true;
+        }
+
+        return await _db.People
+            .IgnoreQueryFilters()
+            .AnyAsync(
+                person => person.Id == personId && person.ChurchId == membership.ChurchId && person.IsActive,
+                cancellationToken);
     }
 
     private async Task<AuthResult> IssueTokensAsync(

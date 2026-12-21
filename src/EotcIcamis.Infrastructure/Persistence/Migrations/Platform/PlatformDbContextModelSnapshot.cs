@@ -96,10 +96,8 @@ namespace EotcIcamis.Infrastructure.Persistence.Migrations.Platform
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
-                    b.Property<string>("FiscalYear")
-                        .IsRequired()
-                        .HasMaxLength(20)
-                        .HasColumnType("character varying(20)");
+                    b.Property<Guid>("FiscalPeriodId")
+                        .HasColumnType("uuid");
 
                     b.Property<DateTimeOffset?>("ModifiedAtUtc")
                         .HasColumnType("timestamp with time zone");
@@ -123,7 +121,7 @@ namespace EotcIcamis.Infrastructure.Persistence.Migrations.Platform
 
                     b.HasKey("Id");
 
-                    b.HasIndex("ChurchId", "DocumentType", "FiscalYear")
+                    b.HasIndex("ChurchId", "DocumentType", "FiscalPeriodId")
                         .IsUnique();
 
                     b.ToTable("number_sequences", "platform");

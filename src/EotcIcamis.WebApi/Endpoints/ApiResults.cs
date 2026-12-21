@@ -17,12 +17,14 @@ internal static class ApiResults
 
     private static IResult Problem(Error? error)
     {
-        var current = error ?? new Error("error", "An unexpected error occurred.");
+        var current = error ?? Error.Unexpected();
         var status = current.Code switch
         {
             "not_found" => StatusCodes.Status404NotFound,
+            "unauthorized" => StatusCodes.Status401Unauthorized,
             "forbidden" => StatusCodes.Status403Forbidden,
             "conflict" => StatusCodes.Status409Conflict,
+            "unexpected" => StatusCodes.Status500InternalServerError,
             _ => StatusCodes.Status400BadRequest,
         };
 

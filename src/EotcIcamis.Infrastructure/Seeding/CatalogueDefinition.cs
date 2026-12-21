@@ -9,6 +9,32 @@ namespace EotcIcamis.Infrastructure.Seeding;
 /// </summary>
 public static class CatalogueDefinition
 {
+    /// <summary>
+    /// The module catalogue (Blueprint section 9.2). A page belongs to exactly one module, and a page
+    /// is reachable only when its module is enabled for the church. The order here is the display
+    /// order. <c>IsEnabledByDefault</c> is what a newly created church starts with.
+    /// </summary>
+    public static readonly IReadOnlyList<(string Code, string Name, bool IsEnabledByDefault)> Modules =
+    [
+        (ModuleCodes.Platform, "Platform", true),
+        (ModuleCodes.Organization, "Organization", true),
+        (ModuleCodes.Identity, "Identity & Access", true),
+        (ModuleCodes.Audit, "Audit", true),
+        (ModuleCodes.Governance, "Governance", false),
+        (ModuleCodes.Workforce, "Workforce", false),
+        (ModuleCodes.Finance, "Finance", false),
+        (ModuleCodes.Procurement, "Procurement", false),
+        (ModuleCodes.Inventory, "Inventory", false),
+        (ModuleCodes.Assets, "Assets", false),
+        (ModuleCodes.ParishRegistry, "Parish Registry", false),
+        (ModuleCodes.Education, "Education", false),
+        (ModuleCodes.Operations, "Operations", false),
+    ];
+
+    /// <summary>The module codes in the catalogue, used to validate that a page names a real module.</summary>
+    public static IReadOnlySet<string> KnownModuleCodes { get; } =
+        Modules.Select(module => module.Code).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>The actions offered by each page. A page/action pair becomes a <c>Permission</c> row.</summary>
     public static readonly IReadOnlyDictionary<string, PermissionAction[]> PageActions =
         new Dictionary<string, PermissionAction[]>

@@ -22,6 +22,31 @@ public class CatalogueDefinitionTests
     }
 
     [Fact]
+    public void Every_page_in_the_catalogue_names_a_module_in_the_module_catalogue()
+    {
+        foreach (var (pageCode, (_, moduleCode)) in CatalogueDefinition.Pages)
+        {
+            Assert.True(
+                CatalogueDefinition.KnownModuleCodes.Contains(moduleCode),
+                $"Page '{pageCode}' names module '{moduleCode}', which is not in the module catalogue.");
+        }
+    }
+
+    [Fact]
+    public void Every_well_known_module_code_is_in_the_catalogue()
+    {
+        var catalogueCodes = CatalogueDefinition.KnownModuleCodes;
+        var wellKnownModules = typeof(ModuleCodes)
+            .GetFields(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)
+            .Select(field => (string)field.GetValue(null)!);
+
+        foreach (var moduleCode in wellKnownModules)
+        {
+            Assert.Contains(moduleCode, catalogueCodes);
+        }
+    }
+
+    [Fact]
     public void Every_well_known_page_is_seeded()
     {
         var seededCodes = CatalogueDefinition.Pages.Keys.ToHashSet(StringComparer.Ordinal);

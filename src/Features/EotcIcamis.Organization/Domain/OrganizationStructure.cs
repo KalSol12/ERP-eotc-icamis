@@ -19,8 +19,9 @@ public class OrganizationType : TenantEntity
     public bool IsRoot { get; set; }
 
     /// <summary>
-    /// Departments are leaf units at version 1 (Blueprint section 4.3): units of this type may not
-    /// contain child units.
+    /// When true, units of this type are leaf units and may not contain child units. The hierarchy is
+    /// self-referencing and supports unlimited depth, so this flag is declarative (Blueprint
+    /// section 4.3 as amended: departments may be nested).
     /// </summary>
     public bool IsLeafOnly { get; set; }
 

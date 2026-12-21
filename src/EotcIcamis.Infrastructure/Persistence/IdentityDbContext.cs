@@ -9,8 +9,8 @@ public class IdentityDbContext : AppDbContextBase
 {
     public const string Schema = "identity";
 
-    public IdentityDbContext(DbContextOptions<IdentityDbContext> options, ICurrentUser currentUser, IClock clock)
-        : base(options, currentUser, clock, "EotcIcamis.Infrastructure.Persistence.Configurations.Identity")
+    public IdentityDbContext(DbContextOptions<IdentityDbContext> options, ICurrentUser currentUser, IClock clock, UnitOfWork unitOfWork)
+        : base(options, currentUser, clock, unitOfWork, "EotcIcamis.Infrastructure.Persistence.Configurations.Identity")
     {
     }
 
@@ -19,6 +19,8 @@ public class IdentityDbContext : AppDbContextBase
     public DbSet<User> Users => Set<User>();
 
     public DbSet<UserChurchMembership> UserChurchMemberships => Set<UserChurchMembership>();
+
+    public DbSet<Module> Modules => Set<Module>();
 
     public DbSet<Page> Pages => Set<Page>();
 

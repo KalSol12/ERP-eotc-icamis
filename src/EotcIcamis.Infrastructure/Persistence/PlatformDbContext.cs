@@ -9,8 +9,8 @@ public class PlatformDbContext : AppDbContextBase
 {
     public const string Schema = "platform";
 
-    public PlatformDbContext(DbContextOptions<PlatformDbContext> options, ICurrentUser currentUser, IClock clock)
-        : base(options, currentUser, clock, "EotcIcamis.Infrastructure.Persistence.Configurations.Platform")
+    public PlatformDbContext(DbContextOptions<PlatformDbContext> options, ICurrentUser currentUser, IClock clock, UnitOfWork unitOfWork)
+        : base(options, currentUser, clock, unitOfWork, "EotcIcamis.Infrastructure.Persistence.Configurations.Platform")
     {
     }
 

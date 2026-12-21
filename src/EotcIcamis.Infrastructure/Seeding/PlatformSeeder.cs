@@ -37,17 +37,47 @@ public sealed class PlatformSeeder
     }
 
     /// <summary>
-    /// Ensures every page, action and permission of <see cref="CatalogueDefinition"/> exists. The
-    /// catalogue is shared by all churches; only the role bindings are per church.
+    /// Ensures every module, page, action and permission of <see cref="CatalogueDefinition"/> exists.
+    /// The catalogue is shared by all churches; only the role bindings are per church.
     /// </summary>
     public async Task EnsureCatalogueAsync(CancellationToken cancellationToken = default)
     {
+        var modules = await _identity.Modules.ToListAsync(cancellationToken);
+        var moduleByCode = modules.ToDictionary(module => module.Code, StringComparer.OrdinalIgnoreCase);
+
+        var moduleOrder = 0;
+        foreach (var (code, name, isEnabledByDefault) in CatalogueDefinition.Modules)
+        {
+            if (!moduleByCode.ContainsKey(code))
+            {
+                _identity.Modules.Add(new Module
+                {
+                    Code = code,
+                    Name = name,
+                    SortOrder = moduleOrder,
+                    IsEnabledByDefault = isEnabledByDefault,
+                });
+            }
+
+            moduleOrder++;
+        }
+
+        await _identity.SaveChangesAsync(cancellationToken);
+
         var pages = await _identity.Pages.ToListAsync(cancellationToken);
         var pageByCode = pages.ToDictionary(page => page.Code, StringComparer.OrdinalIgnoreCase);
 
         var pageOrder = 0;
         foreach (var (code, (name, moduleCode)) in CatalogueDefinition.Pages)
         {
+            // A page must name a module that exists in the catalogue, otherwise the module-to-page
+            // grouping is broken and the module-enabled rule can never resolve the page's module.
+            if (!CatalogueDefinition.KnownModuleCodes.Contains(moduleCode))
+            {
+                throw new InvalidOperationException(
+                    $"Page '{code}' names module '{moduleCode}', which is not in the module catalogue.");
+            }
+
             if (!pageByCode.ContainsKey(code))
             {
                 var page = new Page { Code = code, Name = name, ModuleCode = moduleCode, SortOrder = pageOrder };
@@ -190,7 +220,7 @@ public sealed class PlatformSeeder
         var parishType = await EnsureOrganizationTypeAsync(
             churchId, "parish", "Parish", isRoot: true, isLeafOnly: false, sortOrder: 1, cancellationToken);
         var departmentType = await EnsureOrganizationTypeAsync(
-            churchId, "department", "Department", isRoot: false, isLeafOnly: true, sortOrder: 2, cancellationToken);
+            churchId, "department", "Department", isRoot: false, isLeafOnly: false, sortOrder: 2, cancellationToken);
 
         var units = await _organization.OrganizationUnits
             .IgnoreQueryFilters()
@@ -285,11 +315,9 @@ public sealed class PlatformSeeder
             await _organization.SaveChangesAsync(cancellationToken);
         }
 
-        foreach (var moduleCode in new[]
-                 {
-                     ModuleCodes.Platform, ModuleCodes.Organization, ModuleCodes.Identity, ModuleCodes.Audit,
-                 })
+        foreach (var definition in CatalogueDefinition.Modules.Where(module => module.IsEnabledByDefault))
         {
+            var moduleCode = definition.Code;
             var enabled = await _organization.ChurchModuleEnablements
                 .IgnoreQueryFilters()
                 .AnyAsync(module => module.ChurchId == churchId && module.ModuleCode == moduleCode, cancellationToken);
@@ -354,7 +382,6 @@ public sealed class PlatformSeeder
                 ChurchId = churchId,
                 UserId = user.Id,
                 PersonId = person.Id,
-                IsDefault = true,
             });
             await _identity.SaveChangesAsync(cancellationToken);
         }

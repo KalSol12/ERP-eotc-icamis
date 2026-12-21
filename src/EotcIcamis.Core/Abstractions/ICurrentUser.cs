@@ -16,23 +16,3 @@ public interface ICurrentUser
 
     bool IsAuthenticated { get; }
 }
-
-/// <summary>Abstracts the clock so that audit timestamps are testable.</summary>
-public interface IClock
-{
-    DateTimeOffset UtcNow { get; }
-}
-
-/// <inheritdoc />
-public sealed class SystemClock : IClock
-{
-    public DateTimeOffset UtcNow => DateTimeOffset.UtcNow;
-}
-
-/// <summary>
-/// Commits pending changes. Exposed so that application services do not depend on EF Core.
-/// </summary>
-public interface IUnitOfWork
-{
-    Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
-}

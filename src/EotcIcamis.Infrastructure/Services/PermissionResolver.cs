@@ -85,7 +85,7 @@ public sealed class PermissionResolver : IPermissionResolver
 
         if (assignments.Count == 0)
         {
-            return AccessEvaluator.Evaluate(churchId, Array.Empty<RoleAssignmentData>(), parentMap, isAuditor: false);
+            return AccessEvaluator.Evaluate(churchId, Array.Empty<RoleAssignmentData>(), parentMap);
         }
 
         var assignmentIds = assignments.Select(a => a.Id).ToList();
@@ -144,14 +144,13 @@ public sealed class PermissionResolver : IPermissionResolver
             .ToListAsync(cancellationToken);
 
         var scopesByAssignment = scopes
+            .Where(scope => scope.OrganizationUnitId != Guid.Empty)
             .GroupBy(scope => scope.UserRoleAssignmentId)
             .ToDictionary(
                 group => group.Key,
                 group => (IReadOnlyCollection<ScopeGrantData>)group
                     .Select(scope => new ScopeGrantData(scope.OrganizationUnitId, scope.IncludeDescendants))
                     .ToList());
-
-        var isAuditor = roles.Any(role => role.Code == WellKnownRoles.Auditor);
 
         var data = assignments.Select(assignment =>
         {
@@ -166,6 +165,8 @@ public sealed class PermissionResolver : IPermissionResolver
             return new RoleAssignmentData(new RoleGrantData(roleCode, permissionsForRole), scopeForAssignment);
         }).ToList();
 
-        return AccessEvaluator.Evaluate(churchId, data, parentMap, isAuditor);
+        // The auditor carve-out is derived inside the evaluator from the role codes, so no flag is
+        // passed here: a user without the Auditor role cannot be treated as a church-wide reader.
+        return AccessEvaluator.Evaluate(churchId, data, parentMap);
     }
 }
