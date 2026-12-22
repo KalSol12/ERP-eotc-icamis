@@ -15,9 +15,14 @@ public sealed class ParishRegistryDbContext : AppDbContextBase
     }
 
     public DbSet<Household> Households => Set<Household>();
+    public DbSet<ParishMemberProfile> MemberProfiles => Set<ParishMemberProfile>();
     public DbSet<ParishMembership> Memberships => Set<ParishMembership>();
     public DbSet<MembershipStatusEntry> MembershipStatusEntries => Set<MembershipStatusEntry>();
     public DbSet<HouseholdMember> HouseholdMembers => Set<HouseholdMember>();
     public DbSet<MembershipUnitTerm> MembershipUnitTerms => Set<MembershipUnitTerm>();
     public DbSet<SacramentRegisterEntry> SacramentEntries => Set<SacramentRegisterEntry>();
+    public DbSet<BaptismRegisterDetail> BaptismDetails => Set<BaptismRegisterDetail>();
+    public DbSet<ConvertBaptismRegisterDetail> ConvertBaptismDetails => Set<ConvertBaptismRegisterDetail>();
+    public DbSet<MarriageRegisterDetail> MarriageDetails => Set<MarriageRegisterDetail>();
+    public DbSet<DeathBurialRegisterDetail> DeathBurialDetails => Set<DeathBurialRegisterDetail>();
 }

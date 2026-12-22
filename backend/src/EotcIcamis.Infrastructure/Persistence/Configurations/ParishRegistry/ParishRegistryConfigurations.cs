@@ -13,6 +13,9 @@ public sealed class HouseholdConfiguration : IEntityTypeConfiguration<Household>
         builder.Property(x => x.HouseholdNumber).HasMaxLength(50).IsRequired();
         builder.Property(x => x.Name).HasMaxLength(200).IsRequired();
         builder.Property(x => x.Address).HasMaxLength(500);
+        builder.Property(x => x.City).HasMaxLength(100);
+        builder.Property(x => x.SubCity).HasMaxLength(100);
+        builder.Property(x => x.Kebele).HasMaxLength(100);
         builder.Property(x => x.Phone).HasMaxLength(50);
         builder.HasIndex(x => new { x.ChurchId, x.HouseholdNumber }).IsUnique();
         builder.HasAlternateKey(x => new { x.ChurchId, x.Id });
@@ -88,16 +91,110 @@ public sealed class SacramentRegisterEntryConfiguration : IEntityTypeConfigurati
         builder.Property(x => x.EntryNumber).HasMaxLength(50).IsRequired();
         builder.Property(x => x.Location).HasMaxLength(300);
         builder.Property(x => x.Officiant).HasMaxLength(200);
+        builder.Property(x => x.ChristianName).HasMaxLength(200);
+        builder.Property(x => x.ConfessorName).HasMaxLength(200);
+        builder.Property(x => x.ContactPhone).HasMaxLength(50);
+        builder.Property(x => x.LegacySerialNumber).HasMaxLength(50);
         builder.Property(x => x.CorrectionReason).HasMaxLength(2000);
         builder.Property(x => x.Notes).HasMaxLength(4000);
         builder.HasIndex(x => new { x.ChurchId, x.EntryNumber }).IsUnique();
         builder.HasIndex(x => new { x.ChurchId, x.PersonId, x.EventDate });
+        builder.HasAlternateKey(x => new { x.ChurchId, x.Id });
         builder.HasOne<Household>().WithMany()
             .HasForeignKey(x => new { x.ChurchId, x.HouseholdId })
             .HasPrincipalKey(x => new { x.ChurchId, x.Id })
             .OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<SacramentRegisterEntry>().WithMany()
             .HasForeignKey(x => new { x.ChurchId, x.CorrectsEntryId })
+            .HasPrincipalKey(x => new { x.ChurchId, x.Id })
+            .OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+public sealed class ParishMemberProfileConfiguration : IEntityTypeConfiguration<ParishMemberProfile>
+{
+    public void Configure(EntityTypeBuilder<ParishMemberProfile> builder)
+    {
+        builder.ToTable("member_profiles", ParishRegistryDbContext.Schema);
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.ChristianName).HasMaxLength(200);
+        builder.Property(x => x.ConfessorName).HasMaxLength(200);
+        builder.Property(x => x.EducationLevel).HasMaxLength(100);
+        builder.Property(x => x.FieldOfStudy).HasMaxLength(200);
+        builder.Property(x => x.Occupation).HasMaxLength(200);
+        builder.Property(x => x.City).HasMaxLength(100);
+        builder.Property(x => x.SubCity).HasMaxLength(100);
+        builder.Property(x => x.Kebele).HasMaxLength(100);
+        builder.Property(x => x.SecondaryPhone).HasMaxLength(50);
+        builder.HasIndex(x => new { x.ChurchId, x.PersonId }).IsUnique();
+        builder.HasIndex(x => new { x.ChurchId, x.ChristianName });
+    }
+}
+
+public sealed class BaptismRegisterDetailConfiguration : IEntityTypeConfiguration<BaptismRegisterDetail>
+{
+    public void Configure(EntityTypeBuilder<BaptismRegisterDetail> builder)
+    {
+        builder.ToTable("baptism_register_details", ParishRegistryDbContext.Schema);
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.MotherName).HasMaxLength(200);
+        builder.Property(x => x.BirthCertificateNumber).HasMaxLength(100);
+        builder.HasIndex(x => new { x.ChurchId, x.SacramentEntryId }).IsUnique();
+        builder.HasOne<SacramentRegisterEntry>().WithMany()
+            .HasForeignKey(x => new { x.ChurchId, x.SacramentEntryId })
+            .HasPrincipalKey(x => new { x.ChurchId, x.Id })
+            .OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+public sealed class ConvertBaptismRegisterDetailConfiguration : IEntityTypeConfiguration<ConvertBaptismRegisterDetail>
+{
+    public void Configure(EntityTypeBuilder<ConvertBaptismRegisterDetail> builder)
+    {
+        builder.ToTable("convert_baptism_register_details", ParishRegistryDbContext.Schema);
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.PreviousDenomination).HasMaxLength(200);
+        builder.Property(x => x.City).HasMaxLength(100);
+        builder.Property(x => x.SubCity).HasMaxLength(100);
+        builder.Property(x => x.Kebele).HasMaxLength(100);
+        builder.HasIndex(x => new { x.ChurchId, x.SacramentEntryId }).IsUnique();
+        builder.HasOne<SacramentRegisterEntry>().WithMany()
+            .HasForeignKey(x => new { x.ChurchId, x.SacramentEntryId })
+            .HasPrincipalKey(x => new { x.ChurchId, x.Id })
+            .OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+public sealed class MarriageRegisterDetailConfiguration : IEntityTypeConfiguration<MarriageRegisterDetail>
+{
+    public void Configure(EntityTypeBuilder<MarriageRegisterDetail> builder)
+    {
+        builder.ToTable("marriage_register_details", ParishRegistryDbContext.Schema);
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.GroomChristianName).HasMaxLength(200);
+        builder.Property(x => x.BrideChristianName).HasMaxLength(200);
+        builder.Property(x => x.MarriageCertificateNumber).HasMaxLength(100);
+        builder.HasIndex(x => new { x.ChurchId, x.SacramentEntryId }).IsUnique();
+        builder.HasOne<SacramentRegisterEntry>().WithMany()
+            .HasForeignKey(x => new { x.ChurchId, x.SacramentEntryId })
+            .HasPrincipalKey(x => new { x.ChurchId, x.Id })
+            .OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+public sealed class DeathBurialRegisterDetailConfiguration : IEntityTypeConfiguration<DeathBurialRegisterDetail>
+{
+    public void Configure(EntityTypeBuilder<DeathBurialRegisterDetail> builder)
+    {
+        builder.ToTable("death_burial_register_details", ParishRegistryDbContext.Schema);
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.CauseOfDeath).HasMaxLength(500);
+        builder.Property(x => x.NextOfKinName).HasMaxLength(200);
+        builder.Property(x => x.NextOfKinRelationship).HasMaxLength(100);
+        builder.Property(x => x.NextOfKinPhone).HasMaxLength(50);
+        builder.HasIndex(x => new { x.ChurchId, x.SacramentEntryId }).IsUnique();
+        builder.HasOne<SacramentRegisterEntry>().WithMany()
+            .HasForeignKey(x => new { x.ChurchId, x.SacramentEntryId })
             .HasPrincipalKey(x => new { x.ChurchId, x.Id })
             .OnDelete(DeleteBehavior.Restrict);
     }

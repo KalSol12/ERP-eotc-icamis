@@ -347,6 +347,47 @@ namespace EotcIcamis.Infrastructure.Persistence.Migrations.Identity
                     b.ToTable("role_permissions", "identity");
                 });
 
+            modelBuilder.Entity("EotcIcamis.Identity.Domain.RolePermissionChange", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ChangeKind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<Guid>("ChurchId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("ModifiedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("ModifiedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("PermissionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("RoleId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PermissionId");
+
+                    b.HasIndex("ChurchId", "RoleId", "CreatedAtUtc");
+
+                    b.ToTable("role_permission_changes", "identity");
+                });
+
             modelBuilder.Entity("EotcIcamis.Identity.Domain.ScopeAssignment", b =>
                 {
                     b.Property<Guid>("Id")
@@ -363,6 +404,9 @@ namespace EotcIcamis.Infrastructure.Persistence.Migrations.Identity
                         .HasColumnType("uuid");
 
                     b.Property<bool>("IncludeDescendants")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsOrganizationWide")
                         .HasColumnType("boolean");
 
                     b.Property<DateTimeOffset?>("ModifiedAtUtc")
@@ -382,7 +426,55 @@ namespace EotcIcamis.Infrastructure.Persistence.Migrations.Identity
                     b.HasIndex("ChurchId", "UserRoleAssignmentId", "OrganizationUnitId")
                         .IsUnique();
 
-                    b.ToTable("scope_assignments", "identity");
+                    b.ToTable("scope_assignments", "identity", t =>
+                        {
+                            t.HasCheckConstraint("CK_scope_assignments_scope_shape", "(\"IsOrganizationWide\" = TRUE AND \"OrganizationUnitId\" = '00000000-0000-0000-0000-000000000000') OR (\"IsOrganizationWide\" = FALSE AND \"OrganizationUnitId\" <> '00000000-0000-0000-0000-000000000000')");
+                        });
+                });
+
+            modelBuilder.Entity("EotcIcamis.Identity.Domain.ScopeAssignmentChange", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ChangeKind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<Guid>("ChurchId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IncludeDescendants")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsOrganizationWide")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTimeOffset?>("ModifiedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("ModifiedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("OrganizationUnitId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("UserRoleAssignmentId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ChurchId", "UserRoleAssignmentId", "CreatedAtUtc");
+
+                    b.ToTable("scope_assignment_changes", "identity");
                 });
 
             modelBuilder.Entity("EotcIcamis.Identity.Domain.User", b =>
@@ -506,6 +598,9 @@ namespace EotcIcamis.Infrastructure.Persistence.Migrations.Identity
                     b.Property<Guid?>("CreatedByUserId")
                         .HasColumnType("uuid");
 
+                    b.Property<DateTimeOffset?>("ExpiresAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<bool>("IsActive")
                         .HasColumnType("boolean");
 
@@ -564,6 +659,22 @@ namespace EotcIcamis.Infrastructure.Persistence.Migrations.Identity
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("EotcIcamis.Identity.Domain.RolePermissionChange", b =>
+                {
+                    b.HasOne("EotcIcamis.Identity.Domain.Permission", null)
+                        .WithMany()
+                        .HasForeignKey("PermissionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("EotcIcamis.Identity.Domain.Role", null)
+                        .WithMany()
+                        .HasForeignKey("ChurchId", "RoleId")
+                        .HasPrincipalKey("ChurchId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("EotcIcamis.Identity.Domain.ScopeAssignment", b =>
                 {
                     b.HasOne("EotcIcamis.Identity.Domain.UserRoleAssignment", null)
@@ -571,6 +682,16 @@ namespace EotcIcamis.Infrastructure.Persistence.Migrations.Identity
                         .HasForeignKey("ChurchId", "UserRoleAssignmentId")
                         .HasPrincipalKey("ChurchId", "Id")
                         .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("EotcIcamis.Identity.Domain.ScopeAssignmentChange", b =>
+                {
+                    b.HasOne("EotcIcamis.Identity.Domain.UserRoleAssignment", null)
+                        .WithMany()
+                        .HasForeignKey("ChurchId", "UserRoleAssignmentId")
+                        .HasPrincipalKey("ChurchId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
 

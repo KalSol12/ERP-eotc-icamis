@@ -7,6 +7,7 @@ import { ParishRegistryWorkspace } from './ParishRegistryWorkspace';
 import { PeopleWorkspace } from './PeopleWorkspace';
 import { PlatformWorkspace } from './PlatformWorkspace';
 import { WorkflowWorkspace } from './WorkflowWorkspace';
+import { UserManagementWorkspace } from './UserManagementWorkspace';
 
 type Props = {
   session: AuthResult;
@@ -146,7 +147,10 @@ export function AuthenticatedShell({ session, onSignOut }: Props) {
             ) : selected.code === 'parishregistry' ? (
               <ParishRegistryWorkspace accessToken={session.accessToken} permissions={currentUser?.permissions ?? []} />
             ) : selected.code === 'identity' ? (
-              <PeopleWorkspace accessToken={session.accessToken} permissions={currentUser?.permissions ?? []} />
+              <>
+                <UserManagementWorkspace accessToken={session.accessToken} permissions={currentUser?.permissions ?? []} />
+                <PeopleWorkspace accessToken={session.accessToken} permissions={currentUser?.permissions ?? []} />
+              </>
             ) : selected.code === 'platform' ? (
               <PlatformWorkspace accessToken={session.accessToken} permissions={currentUser?.permissions ?? []} />
             ) : selected.code === 'workflow' ? (

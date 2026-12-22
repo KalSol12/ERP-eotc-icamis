@@ -9,14 +9,55 @@ namespace EotcIcamis.WebApi.Endpoints;
 
 public static class ParishRegistryEndpoints
 {
-    public sealed record SaveHouseholdRequest(string HouseholdNumber, string Name, Guid? HeadOfHouseholdPersonId, string? Address, string? Phone);
-    public sealed record SaveMembershipRequest(Guid PersonId, Guid? HouseholdId, string MemberNumber, MembershipStatus Status, DateOnly JoinedDate, DateOnly? EndedDate, string? Notes);
+    public sealed record SaveHouseholdRequest(
+        string? HouseholdNumber,
+        string Name,
+        Guid? HeadOfHouseholdPersonId,
+        string? Address,
+        string? Phone,
+        string? City = null,
+        string? SubCity = null,
+        string? Kebele = null);
+
+    public sealed record SaveMembershipRequest(
+        Guid PersonId,
+        Guid? HouseholdId,
+        string? MemberNumber,
+        MembershipStatus Status,
+        DateOnly JoinedDate,
+        DateOnly? EndedDate,
+        string? Notes,
+        DualDateInput? JoinedDateInput = null,
+        DualDateInput? EndedDateInput = null);
+
     public sealed record UpdateMembershipRequest(Guid? HouseholdId, string MemberNumber, string? Notes);
-    public sealed record ChangeStatusRequest(MembershipStatus Status, DateOnly EffectiveDate);
+    public sealed record ChangeStatusRequest(MembershipStatus Status, DateOnly EffectiveDate, DualDateInput? EffectiveDateInput = null);
     public sealed record HouseholdMemberRequest(Guid PersonId, HouseholdRelationship Relationship);
     public sealed record UnitTermRequest(Guid OrganizationUnitId, DateOnly StartDate);
     public sealed record EndTermRequest(DateOnly EndDate);
-    public sealed record AddSacramentEntryRequest(string EntryNumber, SacramentType Type, Guid PersonId, Guid? RelatedPersonId, Guid? HouseholdId, DateOnly EventDate, string? Location, string? Officiant, Guid? CorrectsEntryId, string? CorrectionReason, string? Notes);
+
+    public sealed record AddSacramentEntryRequest(
+        string? EntryNumber,
+        SacramentType Type,
+        Guid PersonId,
+        Guid? RelatedPersonId,
+        Guid? HouseholdId,
+        DateOnly EventDate,
+        string? Location,
+        string? Officiant,
+        Guid? CorrectsEntryId,
+        string? CorrectionReason,
+        string? Notes,
+        DualDateInput? EventDateInput = null,
+        string? ChristianName = null,
+        Guid? ConfessorPersonId = null,
+        string? ConfessorName = null,
+        string? ContactPhone = null,
+        string? LegacySerialNumber = null,
+        BaptismDetailRequest? BaptismDetail = null,
+        ConvertBaptismDetailRequest? ConvertBaptismDetail = null,
+        MarriageDetailRequest? MarriageDetail = null,
+        DeathBurialDetailRequest? DeathBurialDetail = null);
 
     private static IResult Invalid(string message) => Results.Problem(detail: message, statusCode: 400);
     private static bool ValidText(string? text, int max) => !string.IsNullOrWhiteSpace(text) && text.Trim().Length <= max;
@@ -31,37 +72,148 @@ public static class ParishRegistryEndpoints
         var group = app.MapGroup("/api/parish-registry").WithTags("Parish Registry").RequireAuthorization();
 
         group.MapGet("/households", async (ParishRegistryDbContext db, CancellationToken ct) =>
-            Results.Ok(await db.Households.OrderBy(x => x.HouseholdNumber).ToListAsync(ct)))
-            .RequirePermission(WellKnownPages.ParishHouseholds, PermissionAction.View);
-        group.MapPost("/households", async (SaveHouseholdRequest r, ParishRegistryDbContext db, IPersonDirectory people, CancellationToken ct) =>
         {
-            if (!ValidText(r.HouseholdNumber, 50) || !ValidText(r.Name, 200) || !OptionalText(r.Address, 500) || !OptionalText(r.Phone, 50))
-                return Invalid("Provide a valid household number and name.");
+            var counts = await db.HouseholdMembers
+                .GroupBy(m => m.HouseholdId)
+                .Select(g => new { HouseholdId = g.Key, Count = g.Count() })
+                .ToDictionaryAsync(x => x.HouseholdId, x => x.Count, ct);
+
+            var households = await db.Households.OrderBy(x => x.HouseholdNumber).ToListAsync(ct);
+            return Results.Ok(households.Select(h => new HouseholdResponse(
+                h.Id, h.HouseholdNumber, h.Name, h.HeadOfHouseholdPersonId,
+                h.Address, h.City, h.SubCity, h.Kebele, h.Phone, h.IsActive,
+                counts.GetValueOrDefault(h.Id, 0))));
+        }).RequirePermission(WellKnownPages.ParishHouseholds, PermissionAction.View);
+
+        group.MapPost("/households", async (
+            SaveHouseholdRequest r,
+            ParishRegistryDbContext db,
+            PlatformDbContext platformDb,
+            INumberSequenceService sequences,
+            IPersonDirectory people,
+            ICurrentUser user,
+            CancellationToken ct) =>
+        {
+            if (user.ChurchId is not { } churchId) return Results.Unauthorized();
+            if (!ValidText(r.Name, 200) || !OptionalText(r.Address, 500) || !OptionalText(r.Phone, 50)
+                || !OptionalText(r.City, 100) || !OptionalText(r.SubCity, 100) || !OptionalText(r.Kebele, 100))
+                return Invalid("Provide a valid household name and address details.");
+
             await LockWrites(db, ct);
             if (r.HeadOfHouseholdPersonId is { } head && !await people.PersonExistsAsync(head, ct))
                 return Invalid("The household head was not found.");
-            if (await db.Households.AnyAsync(x => x.HouseholdNumber == r.HouseholdNumber.Trim(), ct))
+
+            var number = string.IsNullOrWhiteSpace(r.HouseholdNumber) ? null : r.HouseholdNumber.Trim();
+            if (number is null)
+            {
+                var numRes = await ParishRegistryHelpers.ReserveNumberAsync(
+                    churchId, ParishDocumentTypes.Household, DateOnly.FromDateTime(DateTime.UtcNow), platformDb, sequences, ct);
+                if (!numRes.Ok) return Results.Problem(detail: numRes.Error, statusCode: numRes.StatusCode);
+                number = numRes.Number!;
+            }
+            else if (number.Length > 50)
+            {
+                return Invalid("Household number must be at most 50 characters.");
+            }
+            else if (await db.Households.AnyAsync(x => x.HouseholdNumber == number, ct))
+            {
                 return Results.Conflict("Household number already exists.");
-            var item = new Household { HouseholdNumber = r.HouseholdNumber.Trim(), Name = r.Name.Trim(), HeadOfHouseholdPersonId = r.HeadOfHouseholdPersonId, Address = r.Address?.Trim(), Phone = r.Phone?.Trim() };
+            }
+
+            var item = new Household
+            {
+                HouseholdNumber = number,
+                Name = r.Name.Trim(),
+                HeadOfHouseholdPersonId = r.HeadOfHouseholdPersonId,
+                Address = r.Address?.Trim(),
+                City = r.City?.Trim(),
+                SubCity = r.SubCity?.Trim(),
+                Kebele = r.Kebele?.Trim(),
+                Phone = r.Phone?.Trim(),
+            };
             db.Households.Add(item);
             await db.SaveChangesAsync(ct);
             return Results.Created($"/api/parish-registry/households/{item.Id}", item);
         }).RequirePermission(WellKnownPages.ParishHouseholds, PermissionAction.Create);
+
         group.MapPut("/households/{id:guid}", async (Guid id, SaveHouseholdRequest r, ParishRegistryDbContext db, IPersonDirectory people, CancellationToken ct) =>
         {
-            if (!ValidText(r.HouseholdNumber, 50) || !ValidText(r.Name, 200) || !OptionalText(r.Address, 500) || !OptionalText(r.Phone, 50))
+            if (!ValidText(r.HouseholdNumber, 50) || !ValidText(r.Name, 200) || !OptionalText(r.Address, 500) || !OptionalText(r.Phone, 50)
+                || !OptionalText(r.City, 100) || !OptionalText(r.SubCity, 100) || !OptionalText(r.Kebele, 100))
                 return Invalid("Provide a valid household number and name.");
             await LockWrites(db, ct);
             var item = await db.Households.FirstOrDefaultAsync(x => x.Id == id, ct);
             if (item is null) return Results.NotFound();
             if (r.HeadOfHouseholdPersonId is { } head && !await people.PersonExistsAsync(head, ct)) return Invalid("The household head was not found.");
-            if (await db.Households.AnyAsync(x => x.Id != id && x.HouseholdNumber == r.HouseholdNumber.Trim(), ct))
+            if (await db.Households.AnyAsync(x => x.Id != id && x.HouseholdNumber == r.HouseholdNumber!.Trim(), ct))
                 return Results.Conflict("Household number already exists.");
-            item.HouseholdNumber = r.HouseholdNumber.Trim(); item.Name = r.Name.Trim(); item.HeadOfHouseholdPersonId = r.HeadOfHouseholdPersonId;
-            item.Address = r.Address?.Trim(); item.Phone = r.Phone?.Trim();
+            item.HouseholdNumber = r.HouseholdNumber!.Trim();
+            item.Name = r.Name.Trim();
+            item.HeadOfHouseholdPersonId = r.HeadOfHouseholdPersonId;
+            item.Address = r.Address?.Trim();
+            item.City = r.City?.Trim();
+            item.SubCity = r.SubCity?.Trim();
+            item.Kebele = r.Kebele?.Trim();
+            item.Phone = r.Phone?.Trim();
             await db.SaveChangesAsync(ct);
             return Results.NoContent();
         }).RequirePermission(WellKnownPages.ParishHouseholds, PermissionAction.Edit);
+
+        group.MapGet("/members/{personId:guid}/profile", async (Guid personId, ParishRegistryDbContext db, CancellationToken ct) =>
+        {
+            var profile = await db.MemberProfiles.FirstOrDefaultAsync(p => p.PersonId == personId, ct);
+            return profile is null ? Results.NotFound() : Results.Ok(profile);
+        }).RequirePermission(WellKnownPages.ParishMemberships, PermissionAction.View);
+
+        group.MapPut("/members/{personId:guid}/profile", async (
+            Guid personId,
+            SaveMemberProfileRequest r,
+            ParishRegistryDbContext db,
+            IPersonDirectory people,
+            CancellationToken ct) =>
+        {
+            if (!Enum.IsDefined(r.MaritalStatus)
+                || !OptionalText(r.ChristianName, 200)
+                || !OptionalText(r.ConfessorName, 200)
+                || !OptionalText(r.EducationLevel, 100)
+                || !OptionalText(r.FieldOfStudy, 200)
+                || !OptionalText(r.Occupation, 200)
+                || !OptionalText(r.City, 100)
+                || !OptionalText(r.SubCity, 100)
+                || !OptionalText(r.Kebele, 100)
+                || !OptionalText(r.SecondaryPhone, 50)
+                || r.LegacyFamilySize is < 0)
+            {
+                return Invalid("Check the parish member profile fields.");
+            }
+
+            if (!await people.PersonExistsAsync(personId, ct))
+                return Invalid("Person not found.");
+            if (r.ConfessorPersonId is { } confessor && !await people.PersonExistsAsync(confessor, ct))
+                return Invalid("Confessor person not found.");
+
+            var profile = await db.MemberProfiles.FirstOrDefaultAsync(p => p.PersonId == personId, ct);
+            if (profile is null)
+            {
+                profile = new ParishMemberProfile { PersonId = personId };
+                db.MemberProfiles.Add(profile);
+            }
+
+            profile.ChristianName = r.ChristianName?.Trim();
+            profile.MaritalStatus = r.MaritalStatus;
+            profile.ConfessorPersonId = r.ConfessorPersonId;
+            profile.ConfessorName = r.ConfessorName?.Trim();
+            profile.EducationLevel = r.EducationLevel?.Trim();
+            profile.FieldOfStudy = r.FieldOfStudy?.Trim();
+            profile.Occupation = r.Occupation?.Trim();
+            profile.City = r.City?.Trim();
+            profile.SubCity = r.SubCity?.Trim();
+            profile.Kebele = r.Kebele?.Trim();
+            profile.SecondaryPhone = r.SecondaryPhone?.Trim();
+            profile.LegacyFamilySize = r.LegacyFamilySize;
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(profile);
+        }).RequirePermission(WellKnownPages.ParishMemberships, PermissionAction.Edit);
 
         group.MapGet("/households/{id:guid}/members", async (Guid id, ParishRegistryDbContext db, CancellationToken ct) =>
             Results.Ok(await db.HouseholdMembers.Where(x => x.HouseholdId == id).ToListAsync(ct)))
@@ -80,27 +232,90 @@ public static class ParishRegistryEndpoints
             return Results.Created($"/api/parish-registry/households/{id}/members/{item.Id}", item);
         }).RequirePermission(WellKnownPages.ParishHouseholds, PermissionAction.Create);
 
-        group.MapGet("/memberships", async (ParishRegistryDbContext db, CancellationToken ct) =>
-            Results.Ok(await db.Memberships.OrderBy(x => x.MemberNumber).ToListAsync(ct)))
-            .RequirePermission(WellKnownPages.ParishMemberships, PermissionAction.View);
-        group.MapPost("/memberships", async (SaveMembershipRequest r, ParishRegistryDbContext db, IPersonDirectory people, CancellationToken ct) =>
+        group.MapGet("/memberships", async (ParishRegistryDbContext db, IEthiopianCalendar calendar, CancellationToken ct) =>
         {
-            if (!ValidText(r.MemberNumber, 50) || !OptionalText(r.Notes, 2000) || r.JoinedDate == default || !Enum.IsDefined(r.Status)
-                || (r.Status == MembershipStatus.Active ? r.EndedDate is not null : r.EndedDate is null || r.EndedDate < r.JoinedDate))
-                return Invalid("Check the member number, status and registration dates.");
+            var items = await db.Memberships.OrderBy(x => x.MemberNumber).ToListAsync(ct);
+            return Results.Ok(items.Select(x => new
+            {
+                x.Id,
+                x.PersonId,
+                x.HouseholdId,
+                x.MemberNumber,
+                x.Status,
+                x.JoinedDate,
+                joinedDateDual = ParishRegistryHelpers.ToDualDate(x.JoinedDate, calendar),
+                x.EndedDate,
+                endedDateDual = x.EndedDate is { } ed ? ParishRegistryHelpers.ToDualDate(ed, calendar) : null,
+                x.Notes,
+            }));
+        }).RequirePermission(WellKnownPages.ParishMemberships, PermissionAction.View);
+
+        group.MapPost("/memberships", async (
+            SaveMembershipRequest r,
+            ParishRegistryDbContext db,
+            PlatformDbContext platformDb,
+            INumberSequenceService sequences,
+            IEthiopianCalendar calendar,
+            IPersonDirectory people,
+            ICurrentUser user,
+            CancellationToken ct) =>
+        {
+            if (user.ChurchId is not { } churchId) return Results.Unauthorized();
+            var (okJoin, joinedResolved, joinErr) = ParishRegistryHelpers.ResolveOptionalDate(
+                r.JoinedDate == default ? null : r.JoinedDate, r.JoinedDateInput, calendar, "JoinedDate");
+            if (!okJoin || joinedResolved is null) return Invalid(joinErr ?? "Check the joined date.");
+            var (okEnd, endedResolved, endErr) = ParishRegistryHelpers.ResolveOptionalDate(
+                r.EndedDate, r.EndedDateInput, calendar, "EndedDate");
+            if (!okEnd) return Invalid(endErr!);
+
+            var joinedDate = joinedResolved.Value;
+            if (!OptionalText(r.Notes, 2000) || !Enum.IsDefined(r.Status)
+                || (r.Status == MembershipStatus.Active ? endedResolved is not null : endedResolved is null || endedResolved < joinedDate))
+                return Invalid("Check the status and registration dates.");
+
             await LockWrites(db, ct);
             if (!await people.PersonExistsAsync(r.PersonId, ct)) return Invalid("Person not found.");
             if (r.HouseholdId is { } household && !await db.Households.AnyAsync(x => x.Id == household && x.IsActive, ct))
                 return Invalid("Household not found.");
-            if (await db.Memberships.AnyAsync(x => x.MemberNumber == r.MemberNumber.Trim() ||
+
+            var memberNumber = string.IsNullOrWhiteSpace(r.MemberNumber) ? null : r.MemberNumber.Trim();
+            if (memberNumber is null)
+            {
+                var numRes = await ParishRegistryHelpers.ReserveNumberAsync(
+                    churchId, ParishDocumentTypes.Member, joinedDate, platformDb, sequences, ct);
+                if (!numRes.Ok) return Results.Problem(detail: numRes.Error, statusCode: numRes.StatusCode);
+                memberNumber = numRes.Number!;
+            }
+            else if (memberNumber.Length > 50)
+            {
+                return Invalid("Member number must be at most 50 characters.");
+            }
+
+            if (await db.Memberships.AnyAsync(x => x.MemberNumber == memberNumber ||
                 (r.Status == MembershipStatus.Active && x.PersonId == r.PersonId && x.Status == MembershipStatus.Active), ct))
                 return Results.Conflict("Member number or active registration already exists.");
-            var item = new ParishMembership { PersonId = r.PersonId, HouseholdId = r.HouseholdId, MemberNumber = r.MemberNumber.Trim(), Status = r.Status, JoinedDate = r.JoinedDate, EndedDate = r.EndedDate, Notes = r.Notes?.Trim() };
+
+            var item = new ParishMembership
+            {
+                PersonId = r.PersonId,
+                HouseholdId = r.HouseholdId,
+                MemberNumber = memberNumber,
+                Status = r.Status,
+                JoinedDate = joinedDate,
+                EndedDate = endedResolved,
+                Notes = r.Notes?.Trim(),
+            };
             db.Memberships.Add(item);
-            db.MembershipStatusEntries.Add(new MembershipStatusEntry { MembershipId = item.Id, Status = item.Status, EffectiveDate = item.Status == MembershipStatus.Active ? item.JoinedDate : item.EndedDate!.Value });
+            db.MembershipStatusEntries.Add(new MembershipStatusEntry
+            {
+                MembershipId = item.Id,
+                Status = item.Status,
+                EffectiveDate = item.Status == MembershipStatus.Active ? item.JoinedDate : item.EndedDate!.Value,
+            });
             await db.SaveChangesAsync(ct);
             return Results.Created($"/api/parish-registry/memberships/{item.Id}", item);
         }).RequirePermission(WellKnownPages.ParishMemberships, PermissionAction.Create);
+
         group.MapPut("/memberships/{id:guid}", async (Guid id, UpdateMembershipRequest r, ParishRegistryDbContext db, CancellationToken ct) =>
         {
             if (!ValidText(r.MemberNumber, 50) || !OptionalText(r.Notes, 2000)) return Invalid("Invalid member information.");
@@ -113,23 +328,30 @@ public static class ParishRegistryEndpoints
             await db.SaveChangesAsync(ct);
             return Results.NoContent();
         }).RequirePermission(WellKnownPages.ParishMemberships, PermissionAction.Edit);
-        group.MapPut("/memberships/{id:guid}/status", async (Guid id, ChangeStatusRequest r, ParishRegistryDbContext db, CancellationToken ct) =>
+
+        group.MapPut("/memberships/{id:guid}/status", async (Guid id, ChangeStatusRequest r, ParishRegistryDbContext db, IEthiopianCalendar calendar, CancellationToken ct) =>
         {
-            if (!Enum.IsDefined(r.Status) || r.EffectiveDate == default) return Invalid("Valid status and effective date required.");
+            var (okDate, effectiveResolved, dateErr) = ParishRegistryHelpers.ResolveOptionalDate(
+                r.EffectiveDate == default ? null : r.EffectiveDate, r.EffectiveDateInput, calendar, "EffectiveDate");
+            if (!Enum.IsDefined(r.Status) || !okDate || effectiveResolved is null)
+                return Invalid(dateErr ?? "Valid status and effective date required.");
+            var effectiveDate = effectiveResolved.Value;
+
             await LockWrites(db, ct);
             var item = await db.Memberships.FirstOrDefaultAsync(x => x.Id == id, ct);
             if (item is null) return Results.NotFound();
             if (item.Status == r.Status) return Results.Conflict("The membership already has this status.");
             var lastDate = await db.MembershipStatusEntries.Where(x => x.MembershipId == id)
                 .Select(x => (DateOnly?)x.EffectiveDate).MaxAsync(ct) ?? item.JoinedDate;
-            if (r.EffectiveDate < lastDate || r.EffectiveDate < item.JoinedDate) return Invalid("Status date precedes the current history.");
+            if (effectiveDate < lastDate || effectiveDate < item.JoinedDate) return Invalid("Status date precedes the current history.");
             if (r.Status == MembershipStatus.Active && await db.Memberships.AnyAsync(x => x.Id != id && x.PersonId == item.PersonId && x.Status == MembershipStatus.Active, ct))
                 return Results.Conflict("Another active registration exists.");
-            item.Status = r.Status; item.EndedDate = r.Status == MembershipStatus.Active ? null : r.EffectiveDate;
-            db.MembershipStatusEntries.Add(new MembershipStatusEntry { MembershipId = id, Status = r.Status, EffectiveDate = r.EffectiveDate });
+            item.Status = r.Status; item.EndedDate = r.Status == MembershipStatus.Active ? null : effectiveDate;
+            db.MembershipStatusEntries.Add(new MembershipStatusEntry { MembershipId = id, Status = r.Status, EffectiveDate = effectiveDate });
             await db.SaveChangesAsync(ct);
             return Results.NoContent();
         }).RequirePermission(WellKnownPages.ParishMemberships, PermissionAction.Edit);
+
         group.MapGet("/memberships/{id:guid}/history", async (Guid id, ParishRegistryDbContext db, CancellationToken ct) =>
             Results.Ok(await db.MembershipStatusEntries.Where(x => x.MembershipId == id).OrderBy(x => x.EffectiveDate).ThenBy(x => x.CreatedAtUtc).ToListAsync(ct)))
             .RequirePermission(WellKnownPages.ParishMemberships, PermissionAction.View);
@@ -162,26 +384,186 @@ public static class ParishRegistryEndpoints
             return Results.NoContent();
         }).RequirePermission(WellKnownPages.ParishMemberships, PermissionAction.Edit);
 
-        group.MapGet("/sacraments", async (ParishRegistryDbContext db, CancellationToken ct) =>
-            Results.Ok(await db.SacramentEntries.OrderByDescending(x => x.EventDate).ToListAsync(ct)))
-            .RequirePermission(WellKnownPages.ParishSacramentRegisters, PermissionAction.View);
-        group.MapPost("/sacraments", async (AddSacramentEntryRequest r, ParishRegistryDbContext db, IPersonDirectory people, CancellationToken ct) =>
+        group.MapGet("/sacraments", async (ParishRegistryDbContext db, IEthiopianCalendar calendar, CancellationToken ct) =>
         {
-            if (!ValidText(r.EntryNumber, 50) || !Enum.IsDefined(r.Type) || r.EventDate == default || !OptionalText(r.Location, 300)
-                || !OptionalText(r.Officiant, 200) || !OptionalText(r.CorrectionReason, 2000) || !OptionalText(r.Notes, 4000))
+            var entries = await db.SacramentEntries.OrderByDescending(x => x.EventDate).ToListAsync(ct);
+            var ids = entries.Select(e => e.Id).ToList();
+            var baptisms = await db.BaptismDetails.Where(d => ids.Contains(d.SacramentEntryId)).ToDictionaryAsync(d => d.SacramentEntryId, ct);
+            var converts = await db.ConvertBaptismDetails.Where(d => ids.Contains(d.SacramentEntryId)).ToDictionaryAsync(d => d.SacramentEntryId, ct);
+            var marriages = await db.MarriageDetails.Where(d => ids.Contains(d.SacramentEntryId)).ToDictionaryAsync(d => d.SacramentEntryId, ct);
+            var deaths = await db.DeathBurialDetails.Where(d => ids.Contains(d.SacramentEntryId)).ToDictionaryAsync(d => d.SacramentEntryId, ct);
+
+            return Results.Ok(entries.Select(e => new SacramentEntryResponse(
+                e.Id, e.EntryNumber, e.Type, e.PersonId, e.RelatedPersonId, e.HouseholdId,
+                e.EventDate, ParishRegistryHelpers.ToDualDate(e.EventDate, calendar),
+                e.Location, e.Officiant, e.ChristianName, e.ConfessorPersonId, e.ConfessorName,
+                e.ContactPhone, e.LegacySerialNumber, e.CorrectsEntryId, e.CorrectionReason, e.Notes,
+                e.CreatedAtUtc,
+                baptisms.GetValueOrDefault(e.Id),
+                converts.GetValueOrDefault(e.Id),
+                marriages.GetValueOrDefault(e.Id),
+                deaths.GetValueOrDefault(e.Id))));
+        }).RequirePermission(WellKnownPages.ParishSacramentRegisters, PermissionAction.View);
+
+        group.MapPost("/sacraments", async (
+            AddSacramentEntryRequest r,
+            ParishRegistryDbContext db,
+            PlatformDbContext platformDb,
+            INumberSequenceService sequences,
+            IEthiopianCalendar calendar,
+            IPersonDirectory people,
+            ICurrentUser user,
+            CancellationToken ct) =>
+        {
+            if (user.ChurchId is not { } churchId) return Results.Unauthorized();
+            var (okDate, eventDateResolved, dateErr) = ParishRegistryHelpers.ResolveOptionalDate(
+                r.EventDate == default ? null : r.EventDate, r.EventDateInput, calendar, "EventDate");
+            if (!okDate || eventDateResolved is null)
+                return Invalid(dateErr ?? "Event date is required.");
+            var eventDate = eventDateResolved.Value;
+
+            if (!Enum.IsDefined(r.Type) || !OptionalText(r.Location, 300)
+                || !OptionalText(r.Officiant, 200) || !OptionalText(r.ChristianName, 200)
+                || !OptionalText(r.ConfessorName, 200) || !OptionalText(r.ContactPhone, 50)
+                || !OptionalText(r.LegacySerialNumber, 50) || !OptionalText(r.CorrectionReason, 2000)
+                || !OptionalText(r.Notes, 4000))
                 return Invalid("Invalid register entry.");
+
             await LockWrites(db, ct);
-            if (!await people.PersonExistsAsync(r.PersonId, ct) || (r.RelatedPersonId is { } person && !await people.PersonExistsAsync(person, ct)))
+            if (!await people.PersonExistsAsync(r.PersonId, ct)
+                || (r.RelatedPersonId is { } person && !await people.PersonExistsAsync(person, ct))
+                || (r.ConfessorPersonId is { } confessor && !await people.PersonExistsAsync(confessor, ct)))
                 return Invalid("Person not found.");
-            if (r.HouseholdId is { } household && !await db.Households.AnyAsync(x => x.Id == household, ct)) return Invalid("Household not found.");
+            if (r.HouseholdId is { } household && !await db.Households.AnyAsync(x => x.Id == household, ct))
+                return Invalid("Household not found.");
             if (r.CorrectsEntryId is { } original && (string.IsNullOrWhiteSpace(r.CorrectionReason) || !await db.SacramentEntries.AnyAsync(x => x.Id == original, ct)))
                 return Invalid("A correction requires an existing entry and a reason.");
-            if (await db.SacramentEntries.AnyAsync(x => x.EntryNumber == r.EntryNumber.Trim(), ct)) return Results.Conflict("Entry number already exists.");
-            var item = new SacramentRegisterEntry { EntryNumber = r.EntryNumber.Trim(), Type = r.Type, PersonId = r.PersonId, RelatedPersonId = r.RelatedPersonId, HouseholdId = r.HouseholdId, EventDate = r.EventDate, Location = r.Location?.Trim(), Officiant = r.Officiant?.Trim(), CorrectsEntryId = r.CorrectsEntryId, CorrectionReason = r.CorrectionReason?.Trim(), Notes = r.Notes?.Trim() };
+
+            var entryNumber = string.IsNullOrWhiteSpace(r.EntryNumber) ? null : r.EntryNumber.Trim();
+            if (entryNumber is null)
+            {
+                var docType = ParishDocumentTypes.ForSacrament(r.Type);
+                var numRes = await ParishRegistryHelpers.ReserveNumberAsync(churchId, docType, eventDate, platformDb, sequences, ct);
+                if (!numRes.Ok) return Results.Problem(detail: numRes.Error, statusCode: numRes.StatusCode);
+                entryNumber = numRes.Number!;
+            }
+            else if (entryNumber.Length > 50)
+            {
+                return Invalid("Entry number must be at most 50 characters.");
+            }
+            else if (await db.SacramentEntries.AnyAsync(x => x.EntryNumber == entryNumber, ct))
+            {
+                return Results.Conflict("Entry number already exists.");
+            }
+
+            var item = new SacramentRegisterEntry
+            {
+                EntryNumber = entryNumber,
+                Type = r.Type,
+                PersonId = r.PersonId,
+                RelatedPersonId = r.RelatedPersonId,
+                HouseholdId = r.HouseholdId,
+                EventDate = eventDate,
+                Location = r.Location?.Trim(),
+                Officiant = r.Officiant?.Trim(),
+                ChristianName = r.ChristianName?.Trim(),
+                ConfessorPersonId = r.ConfessorPersonId,
+                ConfessorName = r.ConfessorName?.Trim(),
+                ContactPhone = r.ContactPhone?.Trim(),
+                LegacySerialNumber = r.LegacySerialNumber?.Trim(),
+                CorrectsEntryId = r.CorrectsEntryId,
+                CorrectionReason = r.CorrectionReason?.Trim(),
+                Notes = r.Notes?.Trim(),
+            };
             db.SacramentEntries.Add(item);
+
+            BaptismRegisterDetail? bapDetail = null;
+            ConvertBaptismRegisterDetail? convDetail = null;
+            MarriageRegisterDetail? marDetail = null;
+            DeathBurialRegisterDetail? deathDetail = null;
+
+            if (r.Type == SacramentType.Baptism && r.BaptismDetail is { } bd)
+            {
+                var (okBirth, birthDate, birthErr) = ParishRegistryHelpers.ResolveOptionalDate(bd.BirthDate, bd.BirthDateInput, calendar, "BirthDate");
+                if (!okBirth) return Invalid(birthErr!);
+                if (birthDate is { } b && eventDate < b) return Invalid("Baptism date cannot precede birth date.");
+                if (bd.MotherPersonId is { } mother && !await people.PersonExistsAsync(mother, ct)) return Invalid("Mother person not found.");
+                if (!OptionalText(bd.MotherName, 200) || !OptionalText(bd.BirthCertificateNumber, 100)) return Invalid("Invalid baptism detail.");
+                bapDetail = new BaptismRegisterDetail
+                {
+                    SacramentEntryId = item.Id,
+                    BirthDate = birthDate,
+                    MotherPersonId = bd.MotherPersonId,
+                    MotherName = bd.MotherName?.Trim(),
+                    BirthCertificateNumber = bd.BirthCertificateNumber?.Trim(),
+                };
+                db.BaptismDetails.Add(bapDetail);
+            }
+            else if (r.Type == SacramentType.AdultConvertBaptism && r.ConvertBaptismDetail is { } cd)
+            {
+                if (cd.AgeAtBaptism is < 0 or > 150 || !OptionalText(cd.PreviousDenomination, 200)
+                    || !OptionalText(cd.City, 100) || !OptionalText(cd.SubCity, 100) || !OptionalText(cd.Kebele, 100))
+                    return Invalid("Invalid convert baptism detail.");
+                convDetail = new ConvertBaptismRegisterDetail
+                {
+                    SacramentEntryId = item.Id,
+                    AgeAtBaptism = cd.AgeAtBaptism,
+                    PreviousDenomination = cd.PreviousDenomination?.Trim(),
+                    City = cd.City?.Trim(),
+                    SubCity = cd.SubCity?.Trim(),
+                    Kebele = cd.Kebele?.Trim(),
+                };
+                db.ConvertBaptismDetails.Add(convDetail);
+            }
+            else if (r.Type == SacramentType.Marriage && r.MarriageDetail is { } md)
+            {
+                if (!OptionalText(md.GroomChristianName, 200) || !OptionalText(md.BrideChristianName, 200) || !OptionalText(md.MarriageCertificateNumber, 100))
+                    return Invalid("Invalid marriage detail.");
+                marDetail = new MarriageRegisterDetail
+                {
+                    SacramentEntryId = item.Id,
+                    GroomChristianName = md.GroomChristianName?.Trim(),
+                    BrideChristianName = md.BrideChristianName?.Trim(),
+                    MarriageCertificateNumber = md.MarriageCertificateNumber?.Trim(),
+                };
+                db.MarriageDetails.Add(marDetail);
+            }
+            else if (r.Type == SacramentType.Funeral && r.DeathBurialDetail is { } dd)
+            {
+                var (okDeath, deathDate, deathErr) = ParishRegistryHelpers.ResolveOptionalDate(dd.DeathDate, dd.DeathDateInput, calendar, "DeathDate");
+                var (okBurial, burialDate, burialErr) = ParishRegistryHelpers.ResolveOptionalDate(dd.BurialDate, dd.BurialDateInput, calendar, "BurialDate");
+                if (!okDeath) return Invalid(deathErr!);
+                if (!okBurial) return Invalid(burialErr!);
+                if (deathDate is { } d && burialDate is { } bu && bu < d) return Invalid("Burial date cannot precede death date.");
+                if (dd.AgeAtDeath is < 0 or > 150 || !OptionalText(dd.CauseOfDeath, 500)
+                    || !OptionalText(dd.NextOfKinName, 200) || !OptionalText(dd.NextOfKinRelationship, 100)
+                    || !OptionalText(dd.NextOfKinPhone, 50))
+                    return Invalid("Invalid death/burial detail.");
+                deathDetail = new DeathBurialRegisterDetail
+                {
+                    SacramentEntryId = item.Id,
+                    AgeAtDeath = dd.AgeAtDeath,
+                    DeathDate = deathDate,
+                    BurialDate = burialDate,
+                    CauseOfDeath = dd.CauseOfDeath?.Trim(),
+                    NextOfKinName = dd.NextOfKinName?.Trim(),
+                    NextOfKinRelationship = dd.NextOfKinRelationship?.Trim(),
+                    NextOfKinPhone = dd.NextOfKinPhone?.Trim(),
+                };
+                db.DeathBurialDetails.Add(deathDetail);
+            }
+
             await db.SaveChangesAsync(ct);
-            return Results.Created($"/api/parish-registry/sacraments/{item.Id}", item);
+            return Results.Created($"/api/parish-registry/sacraments/{item.Id}", new SacramentEntryResponse(
+                item.Id, item.EntryNumber, item.Type, item.PersonId, item.RelatedPersonId, item.HouseholdId,
+                item.EventDate, ParishRegistryHelpers.ToDualDate(item.EventDate, calendar),
+                item.Location, item.Officiant, item.ChristianName, item.ConfessorPersonId, item.ConfessorName,
+                item.ContactPhone, item.LegacySerialNumber, item.CorrectsEntryId, item.CorrectionReason, item.Notes,
+                item.CreatedAtUtc, bapDetail, convDetail, marDetail, deathDetail));
         }).RequirePermission(WellKnownPages.ParishSacramentRegisters, PermissionAction.Create);
+
+        group.MapParishRegistryImportEndpoints();
+
         return app;
     }
 }

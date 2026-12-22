@@ -254,33 +254,44 @@ public sealed class PlatformSeeder
                 ParentId = rootUnit.Id,
                 Code = "PSAC-OFFICE",
                 Name = "Parish Spiritual Administration Council Office",
+                NameAm = "የአጥቢያ ቤተ ክርስቲያን ሰበካ መንፈሳዊ ጉባኤ ጽ/ቤት",
                 SortOrder = 1,
             };
             _organization.OrganizationUnits.Add(office);
             await _organization.SaveChangesAsync(cancellationToken);
         }
-
-        var departments = new (string Code, string Name)[]
+        else if (string.IsNullOrWhiteSpace(office.NameAm))
         {
-            ("EVANGELISM", "Evangelism Department"),
-            ("SPIRITUAL-ED", "Spiritual Education Department"),
-            ("CLERGY", "Clergy Services Department"),
-            ("EDU", "Sunday School Department"),
-            ("PLANNING", "Planning and Development Department"),
-            ("CHARITY", "Charity / Social Welfare Department"),
-            ("LEGAL", "Legal Department"),
-            ("HERITAGE", "Property, Sacred Objects and Heritage Department"),
-            ("ACCOUNTING", "Accounting Department"),
-            ("TREASURY", "Treasury"),
-            ("AUDIT", "Audit Department"),
-            ("BUILDING", "Building Construction, Maintenance and Renovation Department"),
-            ("STATISTICS", "Statistics Department"),
+            office.NameAm = "የአጥቢያ ቤተ ክርስቲያን ሰበካ መንፈሳዊ ጉባኤ ጽ/ቤት";
+        }
+
+        var departments = new (string Code, string Name, string NameAm)[]
+        {
+            ("EVANGELISM", "Evangelism Department", "ስብከተ ወንጌል ክፍል"),
+            ("SPIRITUAL-ED", "Spiritual Education Department", "የመንፈሳዊ ትምህርት ክፍል"),
+            ("CLERGY", "Clergy Services Department", "የካህናት አገልግሎት ክፍል"),
+            ("EDU", "Sunday School Department", "የሰንበት ትምህርት ቤት ክፍል"),
+            ("PLANNING", "Planning and Development Department", "የዕቅድ እና ልማት ክፍል"),
+            ("CHARITY", "Charity / Social Welfare Department", "የምግባረ ሰናይ /በጎ አድራጎት ክፍል/"),
+            ("LEGAL", "Legal Department", "የህግ ክፍል"),
+            ("HERITAGE", "Property, Sacred Objects and Heritage Department", "የንብረት፣የንዋየ ቅድሳትና የቅርሳ ቅርስ ክፍል"),
+            ("ACCOUNTING", "Accounting Department", "የሒሳብ ክፍል"),
+            ("TREASURY", "Treasury", "የገንዘብ ቤት"),
+            ("AUDIT", "Audit Department", "የቁጥጥር ክፍል"),
+            ("BUILDING", "Building Construction, Maintenance and Renovation Department", "የህንጻ ሥራ ጥገናና እድሳት ክፍል"),
+            ("STATISTICS", "Statistics Department", "የአኃዛዊ መረጃ /ስታቲስቲክስ/ ክፍል"),
         };
 
-        foreach (var (code, name) in departments)
+        foreach (var (code, name, nameAm) in departments)
         {
-            if (units.Any(unit => string.Equals(unit.Code, code, StringComparison.OrdinalIgnoreCase)))
+            var existingDepartment = units.FirstOrDefault(unit => string.Equals(unit.Code, code, StringComparison.OrdinalIgnoreCase));
+            if (existingDepartment is not null)
             {
+                if (string.IsNullOrWhiteSpace(existingDepartment.NameAm))
+                {
+                    existingDepartment.NameAm = nameAm;
+                }
+
                 continue;
             }
 
@@ -291,6 +302,7 @@ public sealed class PlatformSeeder
                 ParentId = office.Id,
                 Code = code,
                 Name = name,
+                NameAm = nameAm,
                 SortOrder = 10,
             });
         }
@@ -302,20 +314,22 @@ public sealed class PlatformSeeder
             .Where(position => position.ChurchId == churchId)
             .ToListAsync(cancellationToken);
 
-        var positionSeeds = new (string Code, string Name)[]
+        var positionSeeds = new (string Code, string Name, string NameAm)[]
         {
-            ("ADMIN", "Administrator"),
-            ("DEPUTY", "Deputy Administrator"),
-            ("SEC", "General Secretary"),
+            ("ADMIN", "Administrator", "አስተዳዳሪ"),
+            ("DEPUTY", "Deputy Administrator", "ምክትል"),
+            ("SEC", "General Secretary", "ዋና ፀሀፊ"),
         };
 
-        foreach (var (code, name) in positionSeeds)
+        foreach (var (code, name, nameAm) in positionSeeds)
         {
             var existingPosition = positions.FirstOrDefault(position => string.Equals(position.Code, code, StringComparison.OrdinalIgnoreCase));
             if (existingPosition is not null)
             {
                 if (existingPosition.OrganizationTypeId == parishType.Id)
                     existingPosition.OrganizationTypeId = officeType.Id;
+                if (string.IsNullOrWhiteSpace(existingPosition.NameAm))
+                    existingPosition.NameAm = nameAm;
                 continue;
             }
 
@@ -324,6 +338,7 @@ public sealed class PlatformSeeder
                 ChurchId = churchId,
                 Code = code,
                 Name = name,
+                NameAm = nameAm,
                 OrganizationTypeId = officeType.Id,
             });
         }
@@ -340,9 +355,15 @@ public sealed class PlatformSeeder
                 ChurchId = churchId,
                 Code = "PSAC",
                 Name = "Parish Spiritual Administration Council",
+                NameAm = "የአጥቢያ ቤተ ክርስቲያን ሰበካ መንፈሳዊ አስተዳደር ጉባኤ",
                 OrganizationUnitId = rootUnit.Id,
             };
             _organization.Committees.Add(committee);
+            await _organization.SaveChangesAsync(cancellationToken);
+        }
+        else if (string.IsNullOrWhiteSpace(committee.NameAm))
+        {
+            committee.NameAm = "የአጥቢያ ቤተ ክርስቲያን ሰበካ መንፈሳዊ አስተዳደር ጉባኤ";
             await _organization.SaveChangesAsync(cancellationToken);
         }
 

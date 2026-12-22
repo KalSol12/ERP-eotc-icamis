@@ -83,9 +83,9 @@ public static class CatalogueDefinition
             [WellKnownPages.ParishHouseholds] =
                 [PermissionAction.View, PermissionAction.Create, PermissionAction.Edit, PermissionAction.Delete],
             [WellKnownPages.ParishMemberships] =
-                [PermissionAction.View, PermissionAction.Create, PermissionAction.Edit, PermissionAction.Delete, PermissionAction.Export],
+                [PermissionAction.View, PermissionAction.Create, PermissionAction.Edit, PermissionAction.Delete, PermissionAction.Export, PermissionAction.Import],
             [WellKnownPages.ParishSacramentRegisters] =
-                [PermissionAction.View, PermissionAction.Create, PermissionAction.Export],
+                [PermissionAction.View, PermissionAction.Create, PermissionAction.Export, PermissionAction.Import],
             [WellKnownPages.WorkforceEmployees] =
                 [PermissionAction.View, PermissionAction.Create, PermissionAction.Edit, PermissionAction.Delete, PermissionAction.Print, PermissionAction.Export],
             [WellKnownPages.WorkforceContracts] =
@@ -142,6 +142,9 @@ public static class CatalogueDefinition
             [WellKnownPages.GovernanceCompliance] = ("Compliance", ModuleCodes.Governance),
             [WellKnownPages.GovernanceCorrespondence] = ("Correspondence", ModuleCodes.Governance),
             [WellKnownPages.GovernanceRecords] = ("Governance Records", ModuleCodes.Governance),
+            [WellKnownPages.ParishHouseholds] = ("Households", ModuleCodes.ParishRegistry),
+            [WellKnownPages.ParishMemberships] = ("Parish Memberships", ModuleCodes.ParishRegistry),
+            [WellKnownPages.ParishSacramentRegisters] = ("Sacrament Registers", ModuleCodes.ParishRegistry),
             [WellKnownPages.WorkforceEmployees] = ("Employees", ModuleCodes.Workforce),
             [WellKnownPages.WorkforceContracts] = ("Employment Contracts", ModuleCodes.Workforce),
             [WellKnownPages.WorkforceLeave] = ("Leave Management", ModuleCodes.Workforce),

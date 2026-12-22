@@ -18,7 +18,7 @@ export type CurrentUser = {
 
 async function request(path: string, init: RequestInit = {}, accessToken?: string): Promise<Response> {
   const headers = new Headers(init.headers);
-  if (init.body && !headers.has('Content-Type')) {
+  if (init.body && !(init.body instanceof FormData) && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
   }
   if (accessToken) {
@@ -157,12 +157,89 @@ export async function signOut(refreshToken: string): Promise<void> {
   });
 }
 
+export type EthiopianDateDto = {
+  year: number;
+  month: number;
+  day: number;
+  formattedAm?: string | null;
+};
+
+export type DualDateInput = {
+  gregorian?: string | null;
+  ethiopian?: EthiopianDateDto | null;
+};
+
+export type DualDateDto = {
+  gregorian: string;
+  ethiopian: EthiopianDateDto;
+};
+
+export type ImportRowDiagnostic = {
+  rowNumber: number;
+  column: string;
+  code: string;
+  message: string;
+};
+
+export type ParishImportResult = {
+  registerType: string;
+  dryRun: boolean;
+  totalRows: number;
+  validRows: number;
+  errorCount: number;
+  createdCount: number;
+  skippedDuplicateCount: number;
+  errors: ImportRowDiagnostic[];
+  warnings: ImportRowDiagnostic[];
+};
+
 export function getParishData<T>(path: string, accessToken: string): Promise<T> {
   return requestJson<T>(`/parish-registry/${path}`, {}, accessToken);
 }
 
 export async function saveParishData(path: string, method: 'POST' | 'PUT', body: object, accessToken: string): Promise<void> {
   await request(`/parish-registry/${path}`, { method, body: JSON.stringify(body) }, accessToken);
+}
+
+export type WorkbookSheetSummary = {
+  sheetName: string;
+  detectedRegisterType: string | null;
+  dataRowCount: number;
+};
+
+export type WorkbookInspectionDto = {
+  fileName: string;
+  sheets: WorkbookSheetSummary[];
+};
+
+export function inspectParishWorkbook(file: File, accessToken: string): Promise<WorkbookInspectionDto> {
+  const form = new FormData();
+  form.append('file', file);
+  return requestJson<WorkbookInspectionDto>('/parish-registry/imports/inspect-workbook', { method: 'POST', body: form }, accessToken);
+}
+
+export function uploadParishWorkbook(
+  registerType: string,
+  file: File,
+  options: { dryRun: boolean; calendar: 'ethiopian' | 'gregorian'; sheetName?: string | null },
+  accessToken: string,
+): Promise<ParishImportResult> {
+  const form = new FormData();
+  form.append('file', file);
+  const params = new URLSearchParams({
+    dryRun: options.dryRun ? 'true' : 'false',
+    calendar: options.calendar,
+  });
+  if (options.sheetName) params.set('sheetName', options.sheetName);
+  return requestJson<ParishImportResult>(
+    `/parish-registry/imports/${encodeURIComponent(registerType)}/upload?${params.toString()}`,
+    { method: 'POST', body: form },
+    accessToken,
+  );
+}
+
+export function saveParishResult<T>(path: string, method: 'POST' | 'PUT', body: object, accessToken: string): Promise<T> {
+  return requestJson<T>(`/parish-registry/${path}`, { method, body: JSON.stringify(body) }, accessToken);
 }
 
 export function getBusinessData<T>(path: string, accessToken: string): Promise<T> {
