@@ -42,6 +42,9 @@ public class UserRoleAssignment : TenantEntity
 
     public Guid? AssignedByUserId { get; set; }
 
+    /// <summary>When set, the assignment stops granting access at this instant. Null means no expiry.</summary>
+    public DateTimeOffset? ExpiresAtUtc { get; set; }
+
     public bool IsActive { get; set; } = true;
 }
 
@@ -58,6 +61,12 @@ public class ScopeAssignment : TenantEntity
 
     /// <summary>When true the scope covers the unit and all of its descendants.</summary>
     public bool IncludeDescendants { get; set; } = true;
+
+    /// <summary>
+    /// When true the assignment covers every organization unit in the church. The unit id is then
+    /// empty; a specific unit is never combined with church-wide scope on the same row.
+    /// </summary>
+    public bool IsOrganizationWide { get; set; }
 }
 
 /// <summary>

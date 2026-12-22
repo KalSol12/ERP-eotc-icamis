@@ -85,6 +85,7 @@ public class OrganizationUnitConfiguration : IEntityTypeConfiguration<Organizati
         builder.Property(x => x.Code).HasMaxLength(50).IsRequired();
         builder.Property(x => x.Name).HasMaxLength(200).IsRequired();
         builder.Property(x => x.NameAm).HasMaxLength(200);
+        builder.Property(x => x.Description).HasMaxLength(1000);
         builder.HasIndex(x => new { x.ChurchId, x.Code }).IsUnique();
 
         builder.HasAlternateKey(x => new { x.ChurchId, x.Id });
@@ -175,6 +176,8 @@ public class CommitteeMembershipConfiguration : IEntityTypeConfiguration<Committ
         builder.HasKey(x => x.Id);
         builder.Property(x => x.RoleInCommittee).HasMaxLength(100).IsRequired();
         builder.HasIndex(x => new { x.ChurchId, x.CommitteeId, x.PersonId });
+        builder.HasIndex(x => new { x.ChurchId, x.CommitteeId, x.PersonId }, "UX_active_committee_membership")
+            .IsUnique().HasFilter("\"IsActive\" = TRUE");
 
         builder.HasOne<Church>()
             .WithMany()
@@ -197,6 +200,8 @@ public class PositionAssignmentConfiguration : IEntityTypeConfiguration<Position
         builder.ToTable("position_assignments", OrganizationDbContext.Schema);
         builder.HasKey(x => x.Id);
         builder.HasIndex(x => new { x.ChurchId, x.OrganizationUnitId, x.PersonId });
+        builder.HasIndex(x => new { x.ChurchId, x.OrganizationUnitId, x.PositionId, x.PersonId }, "UX_active_position_assignment")
+            .IsUnique().HasFilter("\"IsActive\" = TRUE");
 
         builder.HasOne<Church>()
             .WithMany()

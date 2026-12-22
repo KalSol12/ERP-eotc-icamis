@@ -2,6 +2,7 @@
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
+    <UserSecretsId>eotc-icamis-webapi</UserSecretsId>
   </PropertyGroup>
 
   <ItemGroup>
@@ -11,6 +12,7 @@
     <ProjectReference Include="..\Features\EotcIcamis.Identity\EotcIcamis.Identity.csproj" />
     <ProjectReference Include="..\Features\EotcIcamis.Audit\EotcIcamis.Audit.csproj" />
     <ProjectReference Include="..\Features\EotcIcamis.Workflow\EotcIcamis.Workflow.csproj" />
+    <ProjectReference Include="..\Features\EotcIcamis.ParishRegistry\EotcIcamis.ParishRegistry.csproj" />
   </ItemGroup>
 
   <ItemGroup>

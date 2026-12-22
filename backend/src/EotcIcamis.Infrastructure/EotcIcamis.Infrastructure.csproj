@@ -13,6 +13,7 @@
     <ProjectReference Include="..\Features\EotcIcamis.Platform\EotcIcamis.Platform.csproj" />
     <ProjectReference Include="..\Features\EotcIcamis.Workflow\EotcIcamis.Workflow.csproj" />
     <ProjectReference Include="..\Features\EotcIcamis.Workforce\EotcIcamis.Workforce.csproj" />
+    <ProjectReference Include="..\Features\EotcIcamis.ParishRegistry\EotcIcamis.ParishRegistry.csproj" />
   </ItemGroup>
 
   <ItemGroup>

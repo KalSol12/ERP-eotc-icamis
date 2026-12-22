@@ -1,0 +1,241 @@
+@baseUrl = http://localhost:5093
+@accessToken = replace-with-access-token
+@policyId = replace-with-policy-guid
+@meetingId = replace-with-meeting-guid
+@decisionId = replace-with-decision-guid
+@complianceId = replace-with-compliance-guid
+@correspondenceId = replace-with-correspondence-guid
+@recordId = replace-with-record-guid
+
+### Councils (read-only Organization committees)
+GET {{baseUrl}}/api/governance/councils
+Authorization: Bearer {{accessToken}}
+
+### List policies
+GET {{baseUrl}}/api/governance/policies
+Authorization: Bearer {{accessToken}}
+
+### Create policy
+POST {{baseUrl}}/api/governance/policies
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "code": "POL-001",
+  "title": "Council Meeting Policy",
+  "version": 1,
+  "effectiveDate": "2026-01-01",
+  "description": "Meeting governance and approval procedures."
+}
+
+### Update policy
+PUT {{baseUrl}}/api/governance/policies/{{policyId}}
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "code": "POL-001",
+  "title": "Council Meeting Policy",
+  "version": 1,
+  "effectiveDate": "2026-01-01",
+  "description": "Updated meeting governance procedures."
+}
+
+### Submit policy for approval
+POST {{baseUrl}}/api/governance/policies/{{policyId}}/submit
+Authorization: Bearer {{accessToken}}
+
+### Approve policy
+POST {{baseUrl}}/api/governance/policies/{{policyId}}/approve
+Authorization: Bearer {{accessToken}}
+
+### Archive policy
+DELETE {{baseUrl}}/api/governance/policies/{{policyId}}
+Authorization: Bearer {{accessToken}}
+
+### List meetings
+GET {{baseUrl}}/api/governance/meetings
+Authorization: Bearer {{accessToken}}
+
+### Schedule meeting
+POST {{baseUrl}}/api/governance/meetings
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "code": "MTG-001",
+  "title": "Monthly Council Meeting",
+  "meetingDate": "2026-01-15",
+  "startTime": "09:00:00",
+  "endTime": "10:30:00",
+  "location": "Main Hall",
+  "status": "Scheduled",
+  "agenda": "Review and approve submitted policies."
+}
+
+### Update meeting
+PUT {{baseUrl}}/api/governance/meetings/{{meetingId}}
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "code": "MTG-001",
+  "title": "Monthly Council Meeting",
+  "meetingDate": "2026-01-15",
+  "status": "Scheduled",
+  "location": "Main Hall",
+  "agenda": "Review and approve submitted policies."
+}
+
+### Cancel meeting
+DELETE {{baseUrl}}/api/governance/meetings/{{meetingId}}
+Authorization: Bearer {{accessToken}}
+
+### List decisions for a meeting
+GET {{baseUrl}}/api/governance/meetings/{{meetingId}}/decisions
+Authorization: Bearer {{accessToken}}
+
+### Record a meeting decision
+POST {{baseUrl}}/api/governance/meetings/{{meetingId}}/decisions
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "code": "DEC-001",
+  "title": "Approve meeting policy",
+  "sequence": 1,
+  "decisionText": "The council approves the submitted meeting policy.",
+  "votingResult": "Unanimous",
+  "votesInFavor": 5,
+  "votesAgainst": 0,
+  "abstentions": 0,
+  "requiresAction": false
+}
+
+### Update decision
+PUT {{baseUrl}}/api/governance/decisions/{{decisionId}}
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "code": "DEC-001",
+  "title": "Approve meeting policy",
+  "sequence": 1,
+  "decisionText": "The council approves the submitted meeting policy.",
+  "votingResult": "Unanimous",
+  "votesInFavor": 5,
+  "votesAgainst": 0,
+  "abstentions": 0,
+  "requiresAction": false
+}
+
+### Archive decision
+DELETE {{baseUrl}}/api/governance/decisions/{{decisionId}}
+Authorization: Bearer {{accessToken}}
+
+### List compliance requirements
+GET {{baseUrl}}/api/governance/compliance
+Authorization: Bearer {{accessToken}}
+
+### Create compliance requirement
+POST {{baseUrl}}/api/governance/compliance
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "code": "CMP-001",
+  "title": "Annual governance review",
+  "requirement": "Complete the annual governance review.",
+  "dueDate": "2026-12-31",
+  "status": "NotStarted"
+}
+
+### Update compliance requirement
+PUT {{baseUrl}}/api/governance/compliance/{{complianceId}}
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "code": "CMP-001",
+  "title": "Annual governance review",
+  "requirement": "Complete the annual governance review.",
+  "dueDate": "2026-12-31",
+  "status": "InProgress",
+  "evidence": "Review initiated."
+}
+
+### Archive compliance requirement
+DELETE {{baseUrl}}/api/governance/compliance/{{complianceId}}
+Authorization: Bearer {{accessToken}}
+
+### List correspondence
+GET {{baseUrl}}/api/governance/correspondence
+Authorization: Bearer {{accessToken}}
+
+### Register correspondence
+POST {{baseUrl}}/api/governance/correspondence
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "referenceNumber": "COR-001",
+  "direction": "Incoming",
+  "subject": "Annual report request",
+  "correspondenceDate": "2026-01-10",
+  "sender": "Regional Office",
+  "status": "Received",
+  "summary": "Request for the annual report."
+}
+
+### Update correspondence
+PUT {{baseUrl}}/api/governance/correspondence/{{correspondenceId}}
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "referenceNumber": "COR-001",
+  "direction": "Incoming",
+  "subject": "Annual report request",
+  "correspondenceDate": "2026-01-10",
+  "sender": "Regional Office",
+  "status": "Received",
+  "summary": "Assigned for response."
+}
+
+### Archive correspondence
+DELETE {{baseUrl}}/api/governance/correspondence/{{correspondenceId}}
+Authorization: Bearer {{accessToken}}
+
+### List governance records
+GET {{baseUrl}}/api/governance/records
+Authorization: Bearer {{accessToken}}
+
+### Register record metadata
+POST {{baseUrl}}/api/governance/records
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "code": "REC-001",
+  "title": "Council minutes",
+  "recordType": "Minutes",
+  "recordDate": "2026-01-15",
+  "storageReference": "documents/council/minutes-2026-01"
+}
+
+### Update governance record metadata
+PUT {{baseUrl}}/api/governance/records/{{recordId}}
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "code": "REC-001",
+  "title": "Council minutes",
+  "recordType": "Minutes",
+  "recordDate": "2026-01-15",
+  "storageReference": "documents/council/minutes-2026-01"
+}
+
+### Archive governance record metadata
+DELETE {{baseUrl}}/api/governance/records/{{recordId}}
+Authorization: Bearer {{accessToken}}

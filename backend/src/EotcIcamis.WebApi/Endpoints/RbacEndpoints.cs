@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace EotcIcamis.WebApi.Endpoints;
 
@@ -233,6 +234,20 @@ public static class RbacEndpoints
                 IdentityDbContext db,
                 CancellationToken cancellationToken) =>
             {
+                if (string.IsNullOrWhiteSpace(request.Code) || request.Code.Length > 50
+                    || string.IsNullOrWhiteSpace(request.FirstName) || request.FirstName.Length > 200
+                    || string.IsNullOrWhiteSpace(request.FullName) || request.FullName.Length > 400
+                    || request.FatherName?.Length > 200 || request.GrandfatherName?.Length > 200
+                    || request.Phone?.Length > 50 || request.Email?.Length > 256)
+                {
+                    return Results.Problem(title: "validation", detail: "Person fields are missing or exceed their maximum lengths.",
+                        statusCode: StatusCodes.Status400BadRequest);
+                }
+                if (await db.People.AnyAsync(item => item.Code == request.Code, cancellationToken))
+                {
+                    return Results.Problem(title: "conflict", detail: "A person with this code already exists.",
+                        statusCode: StatusCodes.Status409Conflict);
+                }
                 var person = new Person
                 {
                     Code = request.Code,
@@ -245,7 +260,15 @@ public static class RbacEndpoints
                 };
 
                 db.People.Add(person);
-                await db.SaveChangesAsync(cancellationToken);
+                try
+                {
+                    await db.SaveChangesAsync(cancellationToken);
+                }
+                catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+                {
+                    return Results.Problem(title: "conflict", detail: "A person with this code already exists.",
+                        statusCode: StatusCodes.Status409Conflict);
+                }
 
                 return Results.Created($"/api/identity/people/{person.Id}", new { person.Id, person.Code, person.FullName });
             })

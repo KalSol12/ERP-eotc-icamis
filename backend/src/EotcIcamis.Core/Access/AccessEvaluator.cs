@@ -6,7 +6,7 @@ namespace EotcIcamis.Core.Access;
 public sealed record RoleGrantData(string RoleCode, IReadOnlyCollection<PermissionKey> Permissions);
 
 /// <summary>A scope assignment as loaded from storage, before descendant expansion.</summary>
-public sealed record ScopeGrantData(Guid OrganizationUnitId, bool IncludeDescendants);
+public sealed record ScopeGrantData(Guid OrganizationUnitId, bool IncludeDescendants, bool IsOrganizationWide = false);
 
 /// <summary>
 /// Computes effective access. This type is deliberately pure: it takes plain data and returns
@@ -76,7 +76,7 @@ public static class AccessEvaluator
             grants.Add(new AccessGrant(
                 role.RoleCode,
                 permissions,
-                ExpandScope(assignment.Scope, organizationParentById)));
+                CoveredUnits(assignment.Scope, organizationParentById)));
         }
 
         return new EffectiveAccess(churchId, grants, isAuditor);
@@ -91,11 +91,12 @@ public static class AccessEvaluator
         !string.IsNullOrWhiteSpace(key.PageCode) && Enum.IsDefined(key.Action);
 
     /// <summary>
-    /// Expands a set of scope assignments into the concrete set of organization units covered,
-    /// walking descendants where requested. Only units present in the verified hierarchy are
-    /// trusted; unknown or empty unit ids are ignored.
+    /// Expands a set of scope assignments into the concrete set of organization units covered.
+    /// Organization-wide scope covers every unit in the verified hierarchy. A specific unit covers
+    /// itself and, when requested, its descendants. Unknown or empty unit ids are ignored so a
+    /// unit from another church cannot widen the scope.
     /// </summary>
-    private static FrozenSet<Guid> ExpandScope(
+    public static FrozenSet<Guid> CoveredUnits(
         IReadOnlyCollection<ScopeGrantData> scope,
         IReadOnlyDictionary<Guid, Guid?> organizationParentById)
     {
@@ -127,6 +128,16 @@ public static class AccessEvaluator
         {
             if (entry is null)
             {
+                continue;
+            }
+
+            if (entry.IsOrganizationWide)
+            {
+                foreach (var unitId in organizationParentById.Keys)
+                {
+                    covered.Add(unitId);
+                }
+
                 continue;
             }
 

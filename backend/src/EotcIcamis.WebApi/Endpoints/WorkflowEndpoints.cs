@@ -143,11 +143,12 @@ public static class WorkflowEndpoints
                         });
                 }
 
-                return Results.Created($"/api/workflow/definitions/{result.Value.Id}", new
+                var definition = result.Value!;
+                return Results.Created($"/api/workflow/definitions/{definition.Id}", new
                 {
-                    result.Value.Id,
-                    result.Value.Code,
-                    result.Value.Name,
+                    definition.Id,
+                    definition.Code,
+                    definition.Name,
                 });
             })
             .RequirePermission(WellKnownPages.WorkflowDefinitions, PermissionAction.Create)
@@ -246,11 +247,12 @@ public static class WorkflowEndpoints
                         });
                 }
 
-                return Results.Created($"/api/workflow/stages/{result.Value.Id}", new
+                var stage = result.Value!;
+                return Results.Created($"/api/workflow/stages/{stage.Id}", new
                 {
-                    result.Value.Id,
-                    result.Value.Code,
-                    result.Value.Sequence,
+                    stage.Id,
+                    stage.Code,
+                    stage.Sequence,
                 });
             })
             .RequirePermission(WellKnownPages.WorkflowStages, PermissionAction.Create)
@@ -354,11 +356,12 @@ public static class WorkflowEndpoints
                         statusCode: error?.Code == "validation" ? StatusCodes.Status400BadRequest : StatusCodes.Status500InternalServerError);
                 }
 
-                return Results.Created($"/api/workflow/approval-matrix/{result.Value.Id}", new
+                var entry = result.Value!;
+                return Results.Created($"/api/workflow/approval-matrix/{entry.Id}", new
                 {
-                    result.Value.Id,
-                    result.Value.Domain,
-                    result.Value.StageSequence,
+                    entry.Id,
+                    entry.Domain,
+                    entry.StageSequence,
                 });
             })
             .RequirePermission(WellKnownPages.ApprovalMatrix, PermissionAction.Create)
@@ -388,10 +391,11 @@ public static class WorkflowEndpoints
                         });
                 }
 
-                return Results.Created($"/api/workflow/instances/{result.Value.WorkflowInstanceId}", new
+                var raised = result.Value!;
+                return Results.Created($"/api/workflow/instances/{raised.WorkflowInstanceId}", new
                 {
-                    result.Value.WorkflowInstanceId,
-                    result.Value.StageSequence,
+                    raised.WorkflowInstanceId,
+                    raised.StageSequence,
                 });
             })
             .RequirePermission(WellKnownPages.WorkflowInstances, PermissionAction.Create)
@@ -419,11 +423,12 @@ public static class WorkflowEndpoints
                         statusCode: StatusCodes.Status404NotFound);
                 }
 
+                var eligibility = result.Value!;
                 return Results.Ok(new
                 {
-                    isEligible = result.Value.IsEligible,
-                    reason = result.Value.Reason.ToString(),
-                    actingForUserId = result.Value.ActingForUserId,
+                    isEligible = eligibility.IsEligible,
+                    reason = eligibility.Reason.ToString(),
+                    actingForUserId = eligibility.ActingForUserId,
                 });
             })
             .RequirePermission(WellKnownPages.WorkflowInstances, PermissionAction.View)
@@ -454,14 +459,15 @@ public static class WorkflowEndpoints
                         });
                 }
 
+                var decision = result.Value!;
                 return Results.Ok(new
                 {
-                    result.Value.WorkflowInstanceId,
-                    result.Value.StageSequence,
-                    result.Value.IsCompleted,
-                    result.Value.IsApproved,
-                    result.Value.ApprovalsRecorded,
-                    result.Value.ApprovalsRequired,
+                    decision.WorkflowInstanceId,
+                    decision.StageSequence,
+                    decision.IsCompleted,
+                    decision.IsApproved,
+                    decision.ApprovalsRecorded,
+                    decision.ApprovalsRequired,
                 });
             })
             .RequirePermission(WellKnownPages.WorkflowInstances, PermissionAction.Approve)

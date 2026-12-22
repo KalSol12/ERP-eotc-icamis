@@ -220,7 +220,9 @@ public sealed class PlatformSeeder
         var parishType = await EnsureOrganizationTypeAsync(
             churchId, "parish", "Parish", isRoot: true, isLeafOnly: false, sortOrder: 1, cancellationToken);
         var departmentType = await EnsureOrganizationTypeAsync(
-            churchId, "department", "Department", isRoot: false, isLeafOnly: false, sortOrder: 2, cancellationToken);
+            churchId, "department", "Department", isRoot: false, isLeafOnly: true, sortOrder: 2, cancellationToken);
+        var officeType = await EnsureOrganizationTypeAsync(
+            churchId, "office", "Office", isRoot: false, isLeafOnly: false, sortOrder: 3, cancellationToken);
 
         var units = await _organization.OrganizationUnits
             .IgnoreQueryFilters()
@@ -242,11 +244,37 @@ public sealed class PlatformSeeder
             await _organization.SaveChangesAsync(cancellationToken);
         }
 
+        var office = units.FirstOrDefault(unit => unit.Code == "PSAC-OFFICE");
+        if (office is null)
+        {
+            office = new OrganizationUnit
+            {
+                ChurchId = churchId,
+                OrganizationTypeId = officeType.Id,
+                ParentId = rootUnit.Id,
+                Code = "PSAC-OFFICE",
+                Name = "Parish Spiritual Administration Council Office",
+                SortOrder = 1,
+            };
+            _organization.OrganizationUnits.Add(office);
+            await _organization.SaveChangesAsync(cancellationToken);
+        }
+
         var departments = new (string Code, string Name)[]
         {
-            ("FIN", "Finance Department"),
+            ("EVANGELISM", "Evangelism Department"),
+            ("SPIRITUAL-ED", "Spiritual Education Department"),
+            ("CLERGY", "Clergy Services Department"),
             ("EDU", "Sunday School Department"),
-            ("OPS", "Operations Department"),
+            ("PLANNING", "Planning and Development Department"),
+            ("CHARITY", "Charity / Social Welfare Department"),
+            ("LEGAL", "Legal Department"),
+            ("HERITAGE", "Property, Sacred Objects and Heritage Department"),
+            ("ACCOUNTING", "Accounting Department"),
+            ("TREASURY", "Treasury"),
+            ("AUDIT", "Audit Department"),
+            ("BUILDING", "Building Construction, Maintenance and Renovation Department"),
+            ("STATISTICS", "Statistics Department"),
         };
 
         foreach (var (code, name) in departments)
@@ -260,7 +288,7 @@ public sealed class PlatformSeeder
             {
                 ChurchId = churchId,
                 OrganizationTypeId = departmentType.Id,
-                ParentId = rootUnit.Id,
+                ParentId = office.Id,
                 Code = code,
                 Name = name,
                 SortOrder = 10,
@@ -283,8 +311,11 @@ public sealed class PlatformSeeder
 
         foreach (var (code, name) in positionSeeds)
         {
-            if (positions.Any(position => string.Equals(position.Code, code, StringComparison.OrdinalIgnoreCase)))
+            var existingPosition = positions.FirstOrDefault(position => string.Equals(position.Code, code, StringComparison.OrdinalIgnoreCase));
+            if (existingPosition is not null)
             {
+                if (existingPosition.OrganizationTypeId == parishType.Id)
+                    existingPosition.OrganizationTypeId = officeType.Id;
                 continue;
             }
 
@@ -293,7 +324,7 @@ public sealed class PlatformSeeder
                 ChurchId = churchId,
                 Code = code,
                 Name = name,
-                OrganizationTypeId = parishType.Id,
+                OrganizationTypeId = officeType.Id,
             });
         }
 

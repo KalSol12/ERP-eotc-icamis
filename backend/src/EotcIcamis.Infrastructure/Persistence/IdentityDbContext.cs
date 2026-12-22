@@ -36,5 +36,9 @@ public class IdentityDbContext : AppDbContextBase
 
     public DbSet<ScopeAssignment> ScopeAssignments => Set<ScopeAssignment>();
 
+    public DbSet<RolePermissionChange> RolePermissionChanges => Set<RolePermissionChange>();
+
+    public DbSet<ScopeAssignmentChange> ScopeAssignmentChanges => Set<ScopeAssignmentChange>();
+
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
 }

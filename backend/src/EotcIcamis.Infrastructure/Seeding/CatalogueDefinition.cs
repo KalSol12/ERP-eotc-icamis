@@ -20,7 +20,7 @@ public static class CatalogueDefinition
         (ModuleCodes.Organization, "Organization", true),
         (ModuleCodes.Identity, "Identity & Access", true),
         (ModuleCodes.Audit, "Audit", true),
-        (ModuleCodes.Governance, "Governance", false),
+        (ModuleCodes.Governance, "Governance", true),
         (ModuleCodes.Workforce, "Workforce", false),
         (ModuleCodes.Workflow, "Workflow", false),
         (ModuleCodes.Finance, "Finance", false),
@@ -76,6 +76,16 @@ public static class CatalogueDefinition
                 [PermissionAction.View, PermissionAction.Create, PermissionAction.Edit, PermissionAction.Delete],
             [WellKnownPages.GovernanceCompliance] =
                 [PermissionAction.View, PermissionAction.Create, PermissionAction.Edit, PermissionAction.Delete],
+            [WellKnownPages.GovernanceCorrespondence] =
+                [PermissionAction.View, PermissionAction.Create, PermissionAction.Edit, PermissionAction.Delete, PermissionAction.Export],
+            [WellKnownPages.GovernanceRecords] =
+                [PermissionAction.View, PermissionAction.Create, PermissionAction.Edit, PermissionAction.Delete, PermissionAction.Print, PermissionAction.Export],
+            [WellKnownPages.ParishHouseholds] =
+                [PermissionAction.View, PermissionAction.Create, PermissionAction.Edit, PermissionAction.Delete],
+            [WellKnownPages.ParishMemberships] =
+                [PermissionAction.View, PermissionAction.Create, PermissionAction.Edit, PermissionAction.Delete, PermissionAction.Export],
+            [WellKnownPages.ParishSacramentRegisters] =
+                [PermissionAction.View, PermissionAction.Create, PermissionAction.Export],
             [WellKnownPages.WorkforceEmployees] =
                 [PermissionAction.View, PermissionAction.Create, PermissionAction.Edit, PermissionAction.Delete, PermissionAction.Print, PermissionAction.Export],
             [WellKnownPages.WorkforceContracts] =
@@ -130,6 +140,8 @@ public static class CatalogueDefinition
             [WellKnownPages.GovernanceMeetings] = ("Board Meetings", ModuleCodes.Governance),
             [WellKnownPages.GovernanceDecisions] = ("Meeting Decisions", ModuleCodes.Governance),
             [WellKnownPages.GovernanceCompliance] = ("Compliance", ModuleCodes.Governance),
+            [WellKnownPages.GovernanceCorrespondence] = ("Correspondence", ModuleCodes.Governance),
+            [WellKnownPages.GovernanceRecords] = ("Governance Records", ModuleCodes.Governance),
             [WellKnownPages.WorkforceEmployees] = ("Employees", ModuleCodes.Workforce),
             [WellKnownPages.WorkforceContracts] = ("Employment Contracts", ModuleCodes.Workforce),
             [WellKnownPages.WorkforceLeave] = ("Leave Management", ModuleCodes.Workforce),

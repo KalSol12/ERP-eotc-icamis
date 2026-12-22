@@ -39,22 +39,30 @@ public sealed class PermissionResolver : IPermissionResolver
     private readonly IOrganizationDirectory _organization;
     private readonly IMemoryCache _cache;
     private readonly IPermissionCacheVersion _version;
+    private readonly IClock _clock;
 
     public PermissionResolver(
         IdentityDbContext db,
         IOrganizationDirectory organization,
         IMemoryCache cache,
-        IPermissionCacheVersion version)
+        IPermissionCacheVersion version,
+        IClock clock)
     {
         _db = db;
         _organization = organization;
         _cache = cache;
         _version = version;
+        _clock = clock;
     }
 
     public async Task<EffectiveAccess> GetEffectiveAccessAsync(Guid userId, Guid churchId, CancellationToken cancellationToken = default)
     {
         if (userId == Guid.Empty || churchId == Guid.Empty)
+        {
+            return EffectiveAccess.None;
+        }
+
+        if (!await IsAccountEffectiveAsync(userId, churchId, cancellationToken))
         {
             return EffectiveAccess.None;
         }
@@ -65,27 +73,72 @@ public sealed class PermissionResolver : IPermissionResolver
             return cached;
         }
 
-        var access = await ComputeAsync(userId, churchId, cancellationToken);
-        _cache.Set(cacheKey, access, CacheLifetime);
+        var (access, cacheFor) = await ComputeAsync(userId, churchId, cancellationToken);
+        _cache.Set(cacheKey, access, cacheFor);
         return access;
+    }
+
+    private async Task<bool> IsAccountEffectiveAsync(Guid userId, Guid churchId, CancellationToken cancellationToken)
+    {
+        var userActive = await _db.Users.AnyAsync(user => user.Id == userId && user.IsActive, cancellationToken);
+        if (!userActive)
+        {
+            return false;
+        }
+
+        var membership = await _db.UserChurchMemberships
+            .IgnoreQueryFilters()
+            .Where(item => item.UserId == userId && item.ChurchId == churchId && item.IsActive)
+            .Select(item => new { item.PersonId })
+            .FirstOrDefaultAsync(cancellationToken);
+        if (membership is null)
+        {
+            return false;
+        }
+
+        if (membership.PersonId is not { } personId)
+        {
+            return true;
+        }
+
+        return await _db.People
+            .IgnoreQueryFilters()
+            .AnyAsync(person => person.Id == personId && person.ChurchId == churchId && person.IsActive, cancellationToken);
     }
 
     public void InvalidateChurch(Guid churchId) => _version.Bump(churchId);
 
-    private async Task<EffectiveAccess> ComputeAsync(Guid userId, Guid churchId, CancellationToken cancellationToken)
+    private async Task<(EffectiveAccess Access, TimeSpan CacheFor)> ComputeAsync(Guid userId, Guid churchId, CancellationToken cancellationToken)
     {
+        var now = _clock.UtcNow;
         var assignments = await _db.UserRoleAssignments
             .IgnoreQueryFilters()
             .Where(assignment => assignment.ChurchId == churchId
                                  && assignment.UserId == userId
-                                 && assignment.IsActive)
+                                 && assignment.IsActive
+                                 && (assignment.ExpiresAtUtc == null || assignment.ExpiresAtUtc > now))
             .ToListAsync(cancellationToken);
+
+        var cacheFor = CacheLifetime;
+        var soonestExpiry = assignments
+            .Where(assignment => assignment.ExpiresAtUtc is not null)
+            .Select(assignment => assignment.ExpiresAtUtc!.Value)
+            .DefaultIfEmpty()
+            .Min();
+        if (soonestExpiry != default && soonestExpiry > now)
+        {
+            var untilExpiry = soonestExpiry - now;
+            if (untilExpiry < cacheFor)
+            {
+                cacheFor = untilExpiry;
+            }
+        }
 
         var parentMap = await _organization.GetParentMapAsync(churchId, cancellationToken);
 
         if (assignments.Count == 0)
         {
-            return AccessEvaluator.Evaluate(churchId, Array.Empty<RoleAssignmentData>(), parentMap);
+            return (AccessEvaluator.Evaluate(churchId, Array.Empty<RoleAssignmentData>(), parentMap), cacheFor);
         }
 
         var assignmentIds = assignments.Select(a => a.Id).ToList();
@@ -149,12 +202,12 @@ public sealed class PermissionResolver : IPermissionResolver
             .ToListAsync(cancellationToken);
 
         var scopesByAssignment = scopes
-            .Where(scope => scope.OrganizationUnitId != Guid.Empty)
+            .Where(scope => scope.IsOrganizationWide || scope.OrganizationUnitId != Guid.Empty)
             .GroupBy(scope => scope.UserRoleAssignmentId)
             .ToDictionary(
                 group => group.Key,
                 group => (IReadOnlyCollection<ScopeGrantData>)group
-                    .Select(scope => new ScopeGrantData(scope.OrganizationUnitId, scope.IncludeDescendants))
+                    .Select(scope => new ScopeGrantData(scope.OrganizationUnitId, scope.IncludeDescendants, scope.IsOrganizationWide))
                     .ToList());
 
         var data = assignments
@@ -175,6 +228,6 @@ public sealed class PermissionResolver : IPermissionResolver
 
         // The auditor carve-out is derived inside the evaluator from the role codes, so no flag is
         // passed here: a user without the Auditor role cannot be treated as a church-wide reader.
-        return AccessEvaluator.Evaluate(churchId, data, parentMap);
+        return (AccessEvaluator.Evaluate(churchId, data, parentMap), cacheFor);
     }
 }

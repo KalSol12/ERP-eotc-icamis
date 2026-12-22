@@ -1,6 +1,7 @@
 using System.Reflection;
 using EotcIcamis.Audit.Domain;
 using EotcIcamis.Core.Primitives;
+using EotcIcamis.Governance.Domain;
 using EotcIcamis.Identity.Domain;
 using EotcIcamis.Organization.Domain;
 using EotcIcamis.Platform.Domain;
@@ -18,6 +19,7 @@ public class ModuleBoundaryTests
     private const string RootNamespace = "EotcIcamis";
 
     private static readonly Assembly Core = typeof(Entity).Assembly;
+    private static readonly Assembly Governance = typeof(Policy).Assembly;
     private static readonly Assembly Organization = typeof(Church).Assembly;
     private static readonly Assembly Identity = typeof(User).Assembly;
     private static readonly Assembly Audit = typeof(AuditEntry).Assembly;
@@ -26,6 +28,7 @@ public class ModuleBoundaryTests
 
     private static readonly IReadOnlyDictionary<string, Assembly> Modules = new Dictionary<string, Assembly>
     {
+        ["EotcIcamis.Governance"] = Governance,
         ["EotcIcamis.Organization"] = Organization,
         ["EotcIcamis.Identity"] = Identity,
         ["EotcIcamis.Audit"] = Audit,

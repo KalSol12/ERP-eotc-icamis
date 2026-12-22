@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json.Serialization;
 using EotcIcamis.Infrastructure;
 using EotcIcamis.Infrastructure.Seeding;
 using EotcIcamis.Infrastructure.Security;
@@ -14,6 +15,9 @@ var builder = WebApplication.CreateBuilder(args);
 
 // One call wires the four module contexts, the security services and every infrastructure service.
 builder.Services.AddInfrastructure(builder.Configuration);
+builder.Services.AddValidation();
+builder.Services.ConfigureHttpJsonOptions(options =>
+    options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 
 var jwtOptions = builder.Configuration.GetSection(JwtOptions.SectionName).Get<JwtOptions>()
     ?? throw new InvalidOperationException("The 'Jwt' configuration section is missing.");
@@ -48,7 +52,7 @@ builder.Services.AddSwaggerGen(options =>
     {
         Title = "EOTC ICAMIS Church ERP API",
         Version = "v1",
-        Description = "Phase 1 foundations: organization, identity and dynamic role-based access control.",
+        Description = "Church administration modules with tenant-aware access control.",
     });
 
     options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
@@ -95,6 +99,8 @@ app.MapRbacEndpoints();
 app.MapAuditEndpoints();
 app.MapPlatformEndpoints();
 app.MapWorkflowEndpoints();
+app.MapGovernanceEndpoints();
+app.MapParishRegistryEndpoints();
 app.MapMigrationEndpoints();
 
 if (app.Environment.IsDevelopment())

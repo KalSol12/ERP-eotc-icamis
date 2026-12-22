@@ -28,6 +28,7 @@ public static class DependencyInjection
 
         services.AddScoped<ICurrentUser, HttpContextCurrentUser>();
         services.AddScoped<IOrganizationDirectory, OrganizationDirectory>();
+        services.AddScoped<IPersonDirectory, PersonDirectory>();
         services.AddScoped<IAuditLog, AuditLog>();
         services.AddScoped<INumberSequenceService, NumberSequenceService>();
         services.AddScoped<IApproverDirectory, ApproverDirectory>();
@@ -75,6 +76,10 @@ public static class DependencyInjection
         services.AddDbContext<WorkforceDbContext>((provider, options) => options.UseNpgsql(
             provider.GetRequiredService<UnitOfWork>().Connection,
             npgsql => npgsql.MigrationsAssembly(typeof(WorkforceDbContext).Assembly.FullName)));
+
+        services.AddDbContext<ParishRegistryDbContext>((provider, options) => options.UseNpgsql(
+            provider.GetRequiredService<UnitOfWork>().Connection,
+            npgsql => npgsql.MigrationsAssembly(typeof(ParishRegistryDbContext).Assembly.FullName)));
 
         return services;
     }

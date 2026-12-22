@@ -35,15 +35,17 @@ const copy = {
 export type LoginPageProps = {
   emblemSrc?: string;
   helpHref?: string;
+  statusMessage?: string;
   onSignIn?: (details: { username: string; password: string }) => void | Promise<void>;
 };
 
-export function LoginPage({ emblemSrc = '/church-emblem.png', helpHref, onSignIn }: LoginPageProps) {
+export function LoginPage({ emblemSrc = '/church-emblem.png', helpHref, statusMessage, onSignIn }: LoginPageProps) {
   const [language, setLanguage] = useState<Language>('en');
   const [busy, setBusy] = useState(false);
   const [passwordVisible, setPasswordVisible] = useState(false);
   const [errors, setErrors] = useState<{ username?: boolean; password?: boolean }>({});
   const [notice, setNotice] = useState<'preview' | 'failed' | null>(null);
+  const [signInError, setSignInError] = useState<string | null>(null);
   const t = copy[language];
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -57,6 +59,7 @@ export function LoginPage({ emblemSrc = '/church-emblem.png', helpHref, onSignIn
     };
     setErrors(nextErrors);
     setNotice(null);
+    setSignInError(null);
     if (nextErrors.username || nextErrors.password) {
       (form.elements.namedItem(nextErrors.username ? 'username' : 'password') as HTMLInputElement).focus();
       return;
@@ -67,8 +70,9 @@ export function LoginPage({ emblemSrc = '/church-emblem.png', helpHref, onSignIn
     setNotice(null);
     try {
       await onSignIn({ username: String(data.get('username') ?? ''), password: String(data.get('password') ?? '') });
-    } catch {
+    } catch (error) {
       setNotice('failed');
+      setSignInError(error instanceof Error ? error.message : t.failed);
     } finally {
       setBusy(false);
     }
@@ -118,7 +122,8 @@ export function LoginPage({ emblemSrc = '/church-emblem.png', helpHref, onSignIn
                 {busy && <span className="sr-only">{t.busy}</span>}
                 {notice === 'preview' && <p className="mt-3 text-sm leading-relaxed text-[#596063]">{t.preview}</p>}
               </div>
-              {notice === 'failed' && <p role="alert" className="field-feedback">{t.failed}</p>}
+              {notice === 'failed' && <p role="alert" className="field-feedback">{signInError ?? t.failed}</p>}
+              {statusMessage && <p role="status" className="mt-3 text-sm leading-relaxed text-[#596063]">{statusMessage}</p>}
             </form>
             <div className="account-help">
               {helpHref ? <a href={helpHref}>{t.help}</a> : <span>{t.help}</span>}

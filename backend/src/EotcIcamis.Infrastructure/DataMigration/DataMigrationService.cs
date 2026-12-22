@@ -364,6 +364,12 @@ public sealed class DataMigrationService
                 {
                     // Find corresponding person by code
                     var personCode = legacyEmployee.PersonCode as string;
+                    if (_identityDb is null)
+                    {
+                        skipped++;
+                        continue;
+                    }
+
                     var person = await _identityDb.People
                         .FirstOrDefaultAsync(p => p.ChurchId == churchId && p.Code == personCode, cancellationToken);
 

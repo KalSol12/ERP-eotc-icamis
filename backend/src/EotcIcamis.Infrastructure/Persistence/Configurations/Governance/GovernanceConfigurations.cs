@@ -1,5 +1,4 @@
 using EotcIcamis.Governance.Domain;
-using EotcIcamis.Organization.Domain;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -8,7 +7,7 @@ namespace EotcIcamis.Infrastructure.Persistence.Configurations.Governance;
 /// <summary>
 /// Fluent mappings for the governance module. Every unique key and every reference between
 /// tenant-scoped tables is composite with ChurchId (Blueprint sections 2 and 9.5).
-/// Cross-module references (PersonId, CommitteeId, OrganizationUnitId, PolicyId) are
+/// Cross-module references (PersonId, CommitteeId, OrganizationUnitId) are
 /// identifier-only and carry no foreign key, because a module may not depend on another
 /// module's tables.
 /// </summary>
@@ -26,11 +25,6 @@ public class PolicyConfiguration : IEntityTypeConfiguration<Policy>
         builder.HasIndex(x => new { x.ChurchId, x.Code }).IsUnique();
 
         builder.HasAlternateKey(x => new { x.ChurchId, x.Id });
-
-        builder.HasOne<Church>()
-            .WithMany()
-            .HasForeignKey(x => x.ChurchId)
-            .OnDelete(DeleteBehavior.Restrict);
 
         // Self-reference for versioning: a policy may supersede another policy in the same church.
         builder.HasOne<Policy>()
@@ -59,11 +53,6 @@ public class BoardMeetingConfiguration : IEntityTypeConfiguration<BoardMeeting>
 
         builder.HasAlternateKey(x => new { x.ChurchId, x.Id });
 
-        builder.HasOne<Church>()
-            .WithMany()
-            .HasForeignKey(x => x.ChurchId)
-            .OnDelete(DeleteBehavior.Restrict);
-
         // OrganizationUnitId and CommitteeId are cross-module references, no foreign key.
     }
 }
@@ -83,11 +72,6 @@ public class MeetingDecisionConfiguration : IEntityTypeConfiguration<MeetingDeci
         builder.HasIndex(x => new { x.ChurchId, x.BoardMeetingId, x.Sequence });
 
         builder.HasAlternateKey(x => new { x.ChurchId, x.Id });
-
-        builder.HasOne<Church>()
-            .WithMany()
-            .HasForeignKey(x => x.ChurchId)
-            .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasOne<BoardMeeting>()
             .WithMany()
@@ -119,12 +103,52 @@ public class ComplianceRecordConfiguration : IEntityTypeConfiguration<Compliance
 
         builder.HasAlternateKey(x => new { x.ChurchId, x.Id });
 
-        builder.HasOne<Church>()
+        builder.HasOne<Policy>()
             .WithMany()
-            .HasForeignKey(x => x.ChurchId)
+            .HasForeignKey(x => new { x.ChurchId, x.PolicyId })
+            .HasPrincipalKey(x => new { x.ChurchId, x.Id })
             .OnDelete(DeleteBehavior.Restrict);
 
-        // PolicyId is a cross-module reference to Governance.Policy, no foreign key.
         // OrganizationUnitId and PersonId are cross-module references, no foreign key.
+    }
+}
+
+public class CorrespondenceConfiguration : IEntityTypeConfiguration<Correspondence>
+{
+    public void Configure(EntityTypeBuilder<Correspondence> builder)
+    {
+        builder.ToTable("correspondence", GovernanceDbContext.Schema);
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.ReferenceNumber).HasMaxLength(50).IsRequired();
+        builder.Property(x => x.Subject).HasMaxLength(300).IsRequired();
+        builder.Property(x => x.Sender).HasMaxLength(300);
+        builder.Property(x => x.Recipient).HasMaxLength(300);
+        builder.Property(x => x.Summary).HasMaxLength(2000);
+        builder.Property(x => x.DocumentReference).HasMaxLength(500);
+        builder.HasIndex(x => new { x.ChurchId, x.ReferenceNumber }).IsUnique();
+        builder.HasIndex(x => new { x.ChurchId, x.CorrespondenceDate });
+
+        builder.HasAlternateKey(x => new { x.ChurchId, x.Id });
+        // OrganizationUnitId and AssignedToPersonId are identifier-only cross-module references.
+    }
+}
+
+public class GovernanceRecordConfiguration : IEntityTypeConfiguration<GovernanceRecord>
+{
+    public void Configure(EntityTypeBuilder<GovernanceRecord> builder)
+    {
+        builder.ToTable("records", GovernanceDbContext.Schema);
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.Code).HasMaxLength(50).IsRequired();
+        builder.Property(x => x.Title).HasMaxLength(300).IsRequired();
+        builder.Property(x => x.RecordType).HasMaxLength(100).IsRequired();
+        builder.Property(x => x.Description).HasMaxLength(2000);
+        builder.Property(x => x.StorageReference).HasMaxLength(500);
+        builder.HasIndex(x => new { x.ChurchId, x.Code }).IsUnique();
+        builder.HasIndex(x => new { x.ChurchId, x.RecordDate });
+        builder.HasIndex(x => new { x.ChurchId, x.IsRestricted });
+
+        builder.HasAlternateKey(x => new { x.ChurchId, x.Id });
+        // OrganizationUnitId is an identifier-only cross-module reference.
     }
 }

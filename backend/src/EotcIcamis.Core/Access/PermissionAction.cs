@@ -51,6 +51,11 @@ public static class WellKnownPages
     public const string GovernanceMeetings = "governance.meetings";
     public const string GovernanceDecisions = "governance.decisions";
     public const string GovernanceCompliance = "governance.compliance";
+    public const string GovernanceCorrespondence = "governance.correspondence";
+    public const string GovernanceRecords = "governance.records";
+    public const string ParishHouseholds = "registry.households";
+    public const string ParishMemberships = "registry.memberships";
+    public const string ParishSacramentRegisters = "registry.sacraments";
     public const string WorkforceEmployees = "workforce.employees";
     public const string WorkforceContracts = "workforce.contracts";
     public const string WorkforceLeave = "workforce.leave";

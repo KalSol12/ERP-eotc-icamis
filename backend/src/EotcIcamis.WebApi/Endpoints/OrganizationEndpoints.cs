@@ -15,7 +15,7 @@ namespace EotcIcamis.WebApi.Endpoints;
 /// constrained to the caller's church by the global query filter, so no endpoint has to remember to
 /// add a church predicate.
 /// </summary>
-public static class OrganizationEndpoints
+public static partial class OrganizationEndpoints
 {
     public sealed record CreateUnitRequest(
         Guid OrganizationTypeId,
@@ -23,7 +23,8 @@ public static class OrganizationEndpoints
         string Code,
         string Name,
         string? NameAm,
-        int SortOrder);
+        int SortOrder,
+        string? Description = null);
 
     public sealed record EnableModuleRequest(bool IsEnabled);
 
@@ -36,7 +37,7 @@ public static class OrganizationEndpoints
         group.MapGet("/types", async (OrganizationDbContext db, CancellationToken cancellationToken) =>
                 Results.Ok(await db.OrganizationTypes
                     .OrderBy(type => type.SortOrder)
-                    .Select(type => new { type.Id, type.Code, type.Name, type.NameAm, type.IsRoot, type.IsLeafOnly, type.IsActive })
+                    .Select(type => new { type.Id, type.Code, type.Name, type.NameAm, type.IsRoot, type.IsLeafOnly, type.SortOrder, type.IsActive })
                     .ToListAsync(cancellationToken)))
             .RequirePermission(WellKnownPages.OrganizationTypes, PermissionAction.View)
             .WithSummary("List organization types.");
@@ -51,6 +52,7 @@ public static class OrganizationEndpoints
                         unit.Code,
                         unit.Name,
                         unit.NameAm,
+                        unit.Description,
                         unit.ParentId,
                         unit.OrganizationTypeId,
                         unit.SortOrder,
@@ -66,17 +68,74 @@ public static class OrganizationEndpoints
                 IAuditLog audit,
                 CancellationToken cancellationToken) =>
             {
-                var typeExists = await db.OrganizationTypes.AnyAsync(type => type.Id == request.OrganizationTypeId, cancellationToken);
-                if (!typeExists)
+                if (string.IsNullOrWhiteSpace(request.Code) || request.Code.Trim().Length > 50
+                    || string.IsNullOrWhiteSpace(request.Name) || request.Name.Trim().Length > 200
+                    || request.NameAm?.Length > 200 || request.Description?.Length > 1000)
                 {
                     return Results.Problem(
                         title: "validation",
-                        detail: "The organization type does not exist in this church.",
+                        detail: "A code of up to 50 characters and a name of up to 200 characters are required.",
+                        statusCode: StatusCodes.Status400BadRequest);
+                }
+                await LockOrganizationKey(db, "org-unit-hierarchy", cancellationToken);
+                await LockOrganizationKey(db, $"org-unit-code:{request.Code.Trim()}", cancellationToken);
+                if (await db.OrganizationUnits.AnyAsync(item => item.Code == request.Code.Trim(), cancellationToken))
+                    return Results.Conflict("An organization unit with this code already exists.");
+
+                var type = await db.OrganizationTypes
+                    .FirstOrDefaultAsync(item => item.Id == request.OrganizationTypeId, cancellationToken);
+                if (type is null || !type.IsActive)
+                {
+                    return Results.Problem(
+                        title: "validation",
+                        detail: "The organization type does not exist or is inactive.",
+                        statusCode: StatusCodes.Status400BadRequest);
+                }
+
+                if (type.IsRoot != (request.ParentId is null))
+                {
+                    return Results.Problem(
+                        title: "validation",
+                        detail: "Only the root unit may have no parent.",
+                        statusCode: StatusCodes.Status400BadRequest);
+                }
+
+                if (type.IsRoot)
+                    await LockOrganizationKey(db, "org-root", cancellationToken);
+
+                if (type.IsRoot && await db.OrganizationUnits.AnyAsync(unit => unit.ParentId == null, cancellationToken))
+                {
+                    return Results.Problem(
+                        title: "validation",
+                        detail: "This church already has a root unit.",
                         statusCode: StatusCodes.Status400BadRequest);
                 }
 
                 if (request.ParentId is { } parentId)
                 {
+                    var parentType = await (
+                        from parentUnit in db.OrganizationUnits
+                        join unitType in db.OrganizationTypes on parentUnit.OrganizationTypeId equals unitType.Id
+                        where parentUnit.Id == parentId && parentUnit.IsActive
+                        select unitType
+                    ).FirstOrDefaultAsync(cancellationToken);
+                    if (parentType is null)
+                    {
+                        return Results.Problem(
+                            title: "validation",
+                            detail: "The parent unit does not exist or is inactive.",
+                            statusCode: StatusCodes.Status400BadRequest);
+                    }
+
+                    // Older installations may have the department type marked as non-leaf.
+                    if (parentType.IsLeafOnly || string.Equals(parentType.Code, "department", StringComparison.OrdinalIgnoreCase))
+                    {
+                        return Results.Problem(
+                            title: "validation",
+                            detail: "Departments and other leaf units cannot contain child units.",
+                            statusCode: StatusCodes.Status400BadRequest);
+                    }
+
                     // Rule 6: the parent chain must be acyclic. The query filter already confines
                     // this walk to the caller's church, so walking ParentId both proves the parent
                     // exists and guarantees the new unit cannot be attached under its own subtree.
@@ -113,9 +172,10 @@ public static class OrganizationEndpoints
                 {
                     OrganizationTypeId = request.OrganizationTypeId,
                     ParentId = request.ParentId,
-                    Code = request.Code,
-                    Name = request.Name,
-                    NameAm = request.NameAm,
+                    Code = request.Code.Trim(),
+                    Name = request.Name.Trim(),
+                    NameAm = request.NameAm?.Trim(),
+                    Description = request.Description?.Trim(),
                     SortOrder = request.SortOrder,
                 };
 
@@ -134,7 +194,7 @@ public static class OrganizationEndpoints
         group.MapGet("/positions", async (OrganizationDbContext db, CancellationToken cancellationToken) =>
                 Results.Ok(await db.Positions
                     .OrderBy(position => position.Code)
-                    .Select(position => new { position.Id, position.Code, position.Name, position.NameAm, position.OrganizationTypeId, position.IsActive })
+                    .Select(position => new { position.Id, position.Code, position.Name, position.NameAm, position.Description, position.OrganizationTypeId, position.IsActive })
                     .ToListAsync(cancellationToken)))
             .RequirePermission(WellKnownPages.Positions, PermissionAction.View)
             .WithSummary("List positions.");
@@ -142,7 +202,7 @@ public static class OrganizationEndpoints
         group.MapGet("/committees", async (OrganizationDbContext db, CancellationToken cancellationToken) =>
                 Results.Ok(await db.Committees
                     .OrderBy(committee => committee.Code)
-                    .Select(committee => new { committee.Id, committee.Code, committee.Name, committee.NameAm, committee.OrganizationUnitId, committee.IsActive })
+                    .Select(committee => new { committee.Id, committee.Code, committee.Name, committee.NameAm, committee.Description, committee.OrganizationUnitId, committee.FormedDate, committee.IsActive })
                     .ToListAsync(cancellationToken)))
             .RequirePermission(WellKnownPages.Committees, PermissionAction.View)
             .WithSummary("List committees.");
@@ -195,6 +255,9 @@ public static class OrganizationEndpoints
             .RequirePermission(WellKnownPages.ChurchModules, PermissionAction.Edit)
             .WithSummary("Enable or disable a module for the church.");
 
+        MapOrganizationUnitUpdates(group);
+        MapOrganizationCatalogue(group);
+        MapOrganizationTerms(group);
         return app;
     }
 }

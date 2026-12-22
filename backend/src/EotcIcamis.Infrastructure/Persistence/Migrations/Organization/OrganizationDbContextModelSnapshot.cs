@@ -208,6 +208,10 @@ namespace EotcIcamis.Infrastructure.Persistence.Migrations.Organization
 
                     b.HasIndex("ChurchId", "CommitteeId", "PersonId");
 
+                    b.HasIndex(new[] { "ChurchId", "CommitteeId", "PersonId" }, "UX_active_committee_membership")
+                        .IsUnique()
+                        .HasFilter("\"IsActive\" = TRUE");
+
                     b.ToTable("committee_memberships", "organization");
                 });
 
@@ -322,6 +326,10 @@ namespace EotcIcamis.Infrastructure.Persistence.Migrations.Organization
 
                     b.Property<Guid?>("CreatedByUserId")
                         .HasColumnType("uuid");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
 
                     b.Property<bool>("IsActive")
                         .HasColumnType("boolean");
@@ -464,6 +472,10 @@ namespace EotcIcamis.Infrastructure.Persistence.Migrations.Organization
                     b.HasIndex("ChurchId", "PositionId");
 
                     b.HasIndex("ChurchId", "OrganizationUnitId", "PersonId");
+
+                    b.HasIndex(new[] { "ChurchId", "OrganizationUnitId", "PositionId", "PersonId" }, "UX_active_position_assignment")
+                        .IsUnique()
+                        .HasFilter("\"IsActive\" = TRUE");
 
                     b.ToTable("position_assignments", "organization");
                 });

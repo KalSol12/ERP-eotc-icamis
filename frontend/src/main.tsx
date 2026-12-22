@@ -6,6 +6,6 @@ import '@fontsource/inter/600.css';
 import '@fontsource/noto-sans-ethiopic/400.css';
 import '@fontsource/noto-sans-ethiopic/600.css';
 import './styles.css';
-import { LoginPage } from './components/LoginPage';
+import { App } from './App';
 
-createRoot(document.getElementById('root')!).render(<StrictMode><LoginPage /></StrictMode>);
+createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>);

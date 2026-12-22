@@ -247,3 +247,72 @@ public class ComplianceRecord : TenantEntity
 
     public bool IsActive { get; set; } = true;
 }
+
+public enum CorrespondenceDirection
+{
+    Incoming = 0,
+    Outgoing = 1,
+}
+
+public enum CorrespondenceStatus
+{
+    Draft = 0,
+    Received = 1,
+    Sent = 2,
+    Archived = 3,
+}
+
+/// <summary>A registered item of incoming or outgoing church correspondence.</summary>
+public class Correspondence : TenantEntity
+{
+    public string ReferenceNumber { get; set; } = string.Empty;
+
+    public CorrespondenceDirection Direction { get; set; }
+
+    public string Subject { get; set; } = string.Empty;
+
+    public string? Sender { get; set; }
+
+    public string? Recipient { get; set; }
+
+    public DateOnly CorrespondenceDate { get; set; }
+
+    public CorrespondenceStatus Status { get; set; } = CorrespondenceStatus.Received;
+
+    public Guid? OrganizationUnitId { get; set; }
+
+    public Guid? AssignedToPersonId { get; set; }
+
+    public string? Summary { get; set; }
+
+    public string? DocumentReference { get; set; }
+
+    public bool IsActive { get; set; } = true;
+}
+
+/// <summary>
+/// Metadata for a governance record. Document content remains in the configured document store;
+/// this entity keeps its church-scoped catalogue and storage reference.
+/// </summary>
+public class GovernanceRecord : TenantEntity
+{
+    public string Code { get; set; } = string.Empty;
+
+    public string Title { get; set; } = string.Empty;
+
+    public string RecordType { get; set; } = string.Empty;
+
+    public DateOnly RecordDate { get; set; }
+
+    public Guid? OrganizationUnitId { get; set; }
+
+    public string? Description { get; set; }
+
+    public string? StorageReference { get; set; }
+
+    public DateOnly? RetentionUntilDate { get; set; }
+
+    public bool IsRestricted { get; set; }
+
+    public bool IsActive { get; set; } = true;
+}

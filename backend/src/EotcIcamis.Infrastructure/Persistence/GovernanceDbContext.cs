@@ -21,4 +21,8 @@ public class GovernanceDbContext : AppDbContextBase
     public DbSet<MeetingDecision> MeetingDecisions => Set<MeetingDecision>();
 
     public DbSet<ComplianceRecord> ComplianceRecords => Set<ComplianceRecord>();
+
+    public DbSet<Correspondence> Correspondence => Set<Correspondence>();
+
+    public DbSet<GovernanceRecord> Records => Set<GovernanceRecord>();
 }

@@ -189,7 +189,12 @@ public class ScopeAssignmentConfiguration : IEntityTypeConfiguration<ScopeAssign
 {
     public void Configure(EntityTypeBuilder<ScopeAssignment> builder)
     {
-        builder.ToTable("scope_assignments", IdentityDbContext.Schema);
+        builder.ToTable("scope_assignments", IdentityDbContext.Schema, table =>
+        {
+            table.HasCheckConstraint(
+                "CK_scope_assignments_scope_shape",
+                "(\"IsOrganizationWide\" = TRUE AND \"OrganizationUnitId\" = '00000000-0000-0000-0000-000000000000') OR (\"IsOrganizationWide\" = FALSE AND \"OrganizationUnitId\" <> '00000000-0000-0000-0000-000000000000')");
+        });
         builder.HasKey(x => x.Id);
         // A scope is unique per assignment: the same organization unit cannot be attached twice.
         builder.HasIndex(x => new { x.ChurchId, x.UserRoleAssignmentId, x.OrganizationUnitId }).IsUnique();
@@ -200,6 +205,39 @@ public class ScopeAssignmentConfiguration : IEntityTypeConfiguration<ScopeAssign
             .HasForeignKey(x => new { x.ChurchId, x.UserRoleAssignmentId })
             .HasPrincipalKey(x => new { x.ChurchId, x.Id })
             .OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+public class RolePermissionChangeConfiguration : IEntityTypeConfiguration<RolePermissionChange>
+{
+    public void Configure(EntityTypeBuilder<RolePermissionChange> builder)
+    {
+        builder.ToTable("role_permission_changes", IdentityDbContext.Schema);
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.ChangeKind).HasMaxLength(20).IsRequired();
+        builder.HasIndex(x => new { x.ChurchId, x.RoleId, x.CreatedAtUtc });
+        builder.HasOne<Role>()
+            .WithMany()
+            .HasForeignKey(x => new { x.ChurchId, x.RoleId })
+            .HasPrincipalKey(x => new { x.ChurchId, x.Id })
+            .OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<Permission>().WithMany().HasForeignKey(x => x.PermissionId).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+public class ScopeAssignmentChangeConfiguration : IEntityTypeConfiguration<ScopeAssignmentChange>
+{
+    public void Configure(EntityTypeBuilder<ScopeAssignmentChange> builder)
+    {
+        builder.ToTable("scope_assignment_changes", IdentityDbContext.Schema);
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.ChangeKind).HasMaxLength(20).IsRequired();
+        builder.HasIndex(x => new { x.ChurchId, x.UserRoleAssignmentId, x.CreatedAtUtc });
+        builder.HasOne<UserRoleAssignment>()
+            .WithMany()
+            .HasForeignKey(x => new { x.ChurchId, x.UserRoleAssignmentId })
+            .HasPrincipalKey(x => new { x.ChurchId, x.Id })
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }
 
