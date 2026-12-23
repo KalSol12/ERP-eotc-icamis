@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { BrandPanel } from './BrandPanel';
 import { Icon } from './Icons';
 import { LanguageSwitcher, type Language } from './ui/LanguageSwitcher';
@@ -40,6 +40,11 @@ export type LoginPageProps = {
 };
 
 export function LoginPage({ emblemSrc = '/church-emblem.png', helpHref, statusMessage, onSignIn }: LoginPageProps) {
+  useEffect(() => {
+    if (window.location.hash) {
+      window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search);
+    }
+  }, []);
   const [language, setLanguage] = useState<Language>('en');
   const [busy, setBusy] = useState(false);
   const [passwordVisible, setPasswordVisible] = useState(false);
