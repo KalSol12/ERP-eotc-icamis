@@ -1,11 +1,14 @@
 using System.Reflection;
 using EotcIcamis.Audit.Domain;
 using EotcIcamis.Core.Primitives;
+using EotcIcamis.Finance.Domain;
 using EotcIcamis.Governance.Domain;
 using EotcIcamis.Identity.Domain;
 using EotcIcamis.Organization.Domain;
+using EotcIcamis.ParishRegistry.Domain;
 using EotcIcamis.Platform.Domain;
 using EotcIcamis.Workflow.Domain;
+using EotcIcamis.Workforce.Domain;
 
 namespace EotcIcamis.ArchitectureTests;
 
@@ -25,6 +28,9 @@ public class ModuleBoundaryTests
     private static readonly Assembly Audit = typeof(AuditEntry).Assembly;
     private static readonly Assembly Platform = typeof(NumberSequence).Assembly;
     private static readonly Assembly Workflow = typeof(WorkflowDefinition).Assembly;
+    private static readonly Assembly ParishRegistry = typeof(Household).Assembly;
+    private static readonly Assembly Workforce = typeof(Employee).Assembly;
+    private static readonly Assembly Finance = typeof(Account).Assembly;
 
     private static readonly IReadOnlyDictionary<string, Assembly> Modules = new Dictionary<string, Assembly>
     {
@@ -34,6 +40,9 @@ public class ModuleBoundaryTests
         ["EotcIcamis.Audit"] = Audit,
         ["EotcIcamis.Platform"] = Platform,
         ["EotcIcamis.Workflow"] = Workflow,
+        ["EotcIcamis.ParishRegistry"] = ParishRegistry,
+        ["EotcIcamis.Workforce"] = Workforce,
+        ["EotcIcamis.Finance"] = Finance,
     };
 
     [Fact]

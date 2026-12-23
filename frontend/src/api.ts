@@ -263,3 +263,29 @@ export async function updatePersonProfile(
 export function postBusinessResult<T>(path: string, body: object | null, accessToken: string): Promise<T> {
   return requestJson<T>(`/${path}`, { method: 'POST', ...(body === null ? {} : { body: JSON.stringify(body) }) }, accessToken);
 }
+
+export function getWorkforceData<T>(path: string, accessToken: string): Promise<T> {
+  return requestJson<T>(`/workforce/${path}`, {}, accessToken);
+}
+
+export async function saveWorkforceData(
+  path: string,
+  method: 'POST' | 'PUT' | 'DELETE',
+  body: object | null,
+  accessToken: string,
+): Promise<void> {
+  await request(`/workforce/${path}`, { method, ...(body === null ? {} : { body: JSON.stringify(body) }) }, accessToken);
+}
+
+export function getFinanceData<T>(path: string, accessToken: string): Promise<T> {
+  return requestJson<T>(`/finance/${path}`, {}, accessToken);
+}
+
+export async function saveFinanceData(
+  path: string,
+  method: 'POST' | 'PUT' | 'DELETE',
+  body: object | null,
+  accessToken: string,
+): Promise<void> {
+  await request(`/finance/${path}`, { method, ...(body === null ? {} : { body: JSON.stringify(body) }) }, accessToken);
+}

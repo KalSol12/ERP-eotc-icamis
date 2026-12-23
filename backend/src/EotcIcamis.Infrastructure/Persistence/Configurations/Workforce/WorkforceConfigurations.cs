@@ -1,4 +1,3 @@
-using EotcIcamis.Organization.Domain;
 using EotcIcamis.Workforce.Domain;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -8,8 +7,9 @@ namespace EotcIcamis.Infrastructure.Persistence.Configurations.Workforce;
 /// <summary>
 /// Fluent mappings for the workforce module. Every unique key and every reference between
 /// tenant-scoped tables is composite with ChurchId (Blueprint sections 2 and 9.5).
-/// Cross-module references (PersonId, OrganizationUnitId, PositionId) are identifier-only
-/// and carry no foreign key, because a module may not depend on another module's tables.
+/// Cross-module references (ChurchId, PersonId, OrganizationUnitId, PositionId) are
+/// identifier-only and carry no foreign key, because a module may not depend on another
+/// module's tables or span migrations across modules (Blueprint section 10.1).
 /// </summary>
 public class EmployeeConfiguration : IEntityTypeConfiguration<Employee>
 {
@@ -31,15 +31,7 @@ public class EmployeeConfiguration : IEntityTypeConfiguration<Employee>
         builder.Property(x => x.Notes).HasMaxLength(2000);
         builder.HasIndex(x => new { x.ChurchId, x.EmployeeNumber }).IsUnique();
         builder.HasIndex(x => new { x.ChurchId, x.PersonId });
-
         builder.HasAlternateKey(x => new { x.ChurchId, x.Id });
-
-        builder.HasOne<Church>()
-            .WithMany()
-            .HasForeignKey(x => x.ChurchId)
-            .OnDelete(DeleteBehavior.Restrict);
-
-        // PersonId, OrganizationUnitId, PositionId are cross-module references, no foreign key.
     }
 }
 
@@ -52,15 +44,11 @@ public class EmploymentContractConfiguration : IEntityTypeConfiguration<Employme
         builder.Property(x => x.ContractNumber).HasMaxLength(30).IsRequired();
         builder.Property(x => x.Currency).HasMaxLength(10).IsRequired();
         builder.Property(x => x.SalaryFrequency).HasMaxLength(20).IsRequired();
+        builder.Property(x => x.Salary).HasPrecision(18, 2);
+        builder.Property(x => x.HoursPerWeek).HasPrecision(6, 2);
         builder.Property(x => x.Terms).HasMaxLength(5000);
         builder.HasIndex(x => new { x.ChurchId, x.ContractNumber }).IsUnique();
-
         builder.HasAlternateKey(x => new { x.ChurchId, x.Id });
-
-        builder.HasOne<Church>()
-            .WithMany()
-            .HasForeignKey(x => x.ChurchId)
-            .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasOne<Employee>()
             .WithMany()
@@ -77,17 +65,12 @@ public class LeaveRequestConfiguration : IEntityTypeConfiguration<LeaveRequest>
         builder.ToTable("leave_requests", WorkforceDbContext.Schema);
         builder.HasKey(x => x.Id);
         builder.Property(x => x.RequestNumber).HasMaxLength(30).IsRequired();
+        builder.Property(x => x.DaysRequested).HasPrecision(6, 2);
         builder.Property(x => x.Reason).HasMaxLength(1000);
         builder.Property(x => x.ApprovalComments).HasMaxLength(1000);
         builder.HasIndex(x => new { x.ChurchId, x.RequestNumber }).IsUnique();
         builder.HasIndex(x => new { x.ChurchId, x.EmployeeId, x.StartDate });
-
         builder.HasAlternateKey(x => new { x.ChurchId, x.Id });
-
-        builder.HasOne<Church>()
-            .WithMany()
-            .HasForeignKey(x => x.ChurchId)
-            .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasOne<Employee>()
             .WithMany()
@@ -104,14 +87,12 @@ public class LeaveBalanceConfiguration : IEntityTypeConfiguration<LeaveBalance>
         builder.ToTable("leave_balances", WorkforceDbContext.Schema);
         builder.HasKey(x => x.Id);
         builder.Property(x => x.FiscalYear).HasMaxLength(20).IsRequired();
+        builder.Property(x => x.AccruedDays).HasPrecision(6, 2);
+        builder.Property(x => x.TakenDays).HasPrecision(6, 2);
+        builder.Property(x => x.RemainingDays).HasPrecision(6, 2);
+        builder.Property(x => x.CarriedForwardDays).HasPrecision(6, 2);
         builder.HasIndex(x => new { x.ChurchId, x.EmployeeId, x.Type, x.FiscalYear }).IsUnique();
-
         builder.HasAlternateKey(x => new { x.ChurchId, x.Id });
-
-        builder.HasOne<Church>()
-            .WithMany()
-            .HasForeignKey(x => x.ChurchId)
-            .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasOne<Employee>()
             .WithMany()
@@ -127,15 +108,10 @@ public class AttendanceRecordConfiguration : IEntityTypeConfiguration<Attendance
     {
         builder.ToTable("attendance_records", WorkforceDbContext.Schema);
         builder.HasKey(x => x.Id);
+        builder.Property(x => x.HoursWorked).HasPrecision(6, 2);
         builder.Property(x => x.Notes).HasMaxLength(500);
         builder.HasIndex(x => new { x.ChurchId, x.EmployeeId, x.AttendanceDate }).IsUnique();
-
         builder.HasAlternateKey(x => new { x.ChurchId, x.Id });
-
-        builder.HasOne<Church>()
-            .WithMany()
-            .HasForeignKey(x => x.ChurchId)
-            .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasOne<Employee>()
             .WithMany()
@@ -157,21 +133,13 @@ public class PerformanceReviewConfiguration : IEntityTypeConfiguration<Performan
         builder.Property(x => x.EmployeeResponse).HasMaxLength(5000);
         builder.HasIndex(x => new { x.ChurchId, x.ReviewNumber }).IsUnique();
         builder.HasIndex(x => new { x.ChurchId, x.EmployeeId, x.ReviewDate });
-
         builder.HasAlternateKey(x => new { x.ChurchId, x.Id });
-
-        builder.HasOne<Church>()
-            .WithMany()
-            .HasForeignKey(x => x.ChurchId)
-            .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasOne<Employee>()
             .WithMany()
             .HasForeignKey(x => new { x.ChurchId, x.EmployeeId })
             .HasPrincipalKey(x => new { x.ChurchId, x.Id })
             .OnDelete(DeleteBehavior.Restrict);
-
-        // ReviewerPersonId is a cross-module reference, no foreign key.
     }
 }
 
@@ -190,15 +158,7 @@ public class RecruitmentConfiguration : IEntityTypeConfiguration<Recruitment>
         builder.Property(x => x.RejectionReason).HasMaxLength(500);
         builder.HasIndex(x => new { x.ChurchId, x.RecruitmentNumber }).IsUnique();
         builder.HasIndex(x => new { x.ChurchId, x.Status });
-
         builder.HasAlternateKey(x => new { x.ChurchId, x.Id });
-
-        builder.HasOne<Church>()
-            .WithMany()
-            .HasForeignKey(x => x.ChurchId)
-            .OnDelete(DeleteBehavior.Restrict);
-
-        // PositionId, OrganizationUnitId, HiredEmployeeId are cross-module references, no foreign key.
     }
 }
 
@@ -213,17 +173,12 @@ public class TrainingRecordConfiguration : IEntityTypeConfiguration<TrainingReco
         builder.Property(x => x.CourseNameAm).HasMaxLength(300);
         builder.Property(x => x.Provider).HasMaxLength(200);
         builder.Property(x => x.Location).HasMaxLength(300);
+        builder.Property(x => x.Cost).HasPrecision(18, 2);
         builder.Property(x => x.Certificate).HasMaxLength(300);
         builder.Property(x => x.Notes).HasMaxLength(2000);
         builder.HasIndex(x => new { x.ChurchId, x.TrainingNumber }).IsUnique();
         builder.HasIndex(x => new { x.ChurchId, x.EmployeeId, x.StartDate });
-
         builder.HasAlternateKey(x => new { x.ChurchId, x.Id });
-
-        builder.HasOne<Church>()
-            .WithMany()
-            .HasForeignKey(x => x.ChurchId)
-            .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasOne<Employee>()
             .WithMany()
@@ -242,14 +197,10 @@ public class BenefitEnrollmentConfiguration : IEntityTypeConfiguration<BenefitEn
         builder.Property(x => x.BenefitType).HasMaxLength(100).IsRequired();
         builder.Property(x => x.PlanName).HasMaxLength(200).IsRequired();
         builder.Property(x => x.PlanNameAm).HasMaxLength(200);
+        builder.Property(x => x.ContributionAmount).HasPrecision(18, 2);
+        builder.Property(x => x.EmployerContribution).HasPrecision(18, 2);
         builder.HasIndex(x => new { x.ChurchId, x.EmployeeId, x.BenefitType, x.StartDate });
-
         builder.HasAlternateKey(x => new { x.ChurchId, x.Id });
-
-        builder.HasOne<Church>()
-            .WithMany()
-            .HasForeignKey(x => x.ChurchId)
-            .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasOne<Employee>()
             .WithMany()
@@ -272,21 +223,13 @@ public class DisciplinaryRecordConfiguration : IEntityTypeConfiguration<Discipli
         builder.Property(x => x.ResolutionNotes).HasMaxLength(2000);
         builder.HasIndex(x => new { x.ChurchId, x.RecordNumber }).IsUnique();
         builder.HasIndex(x => new { x.ChurchId, x.EmployeeId, x.IncidentDate });
-
         builder.HasAlternateKey(x => new { x.ChurchId, x.Id });
-
-        builder.HasOne<Church>()
-            .WithMany()
-            .HasForeignKey(x => x.ChurchId)
-            .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasOne<Employee>()
             .WithMany()
             .HasForeignKey(x => new { x.ChurchId, x.EmployeeId })
             .HasPrincipalKey(x => new { x.ChurchId, x.Id })
             .OnDelete(DeleteBehavior.Restrict);
-
-        // IssuedByPersonId is a cross-module reference, no foreign key.
     }
 }
 
@@ -296,24 +239,18 @@ public class SalaryHistoryConfiguration : IEntityTypeConfiguration<SalaryHistory
     {
         builder.ToTable("salary_histories", WorkforceDbContext.Schema);
         builder.HasKey(x => x.Id);
+        builder.Property(x => x.PreviousSalary).HasPrecision(18, 2);
+        builder.Property(x => x.NewSalary).HasPrecision(18, 2);
         builder.Property(x => x.Currency).HasMaxLength(10).IsRequired();
         builder.Property(x => x.Reason).HasMaxLength(500).IsRequired();
         builder.Property(x => x.Notes).HasMaxLength(2000);
         builder.HasIndex(x => new { x.ChurchId, x.EmployeeId, x.EffectiveDate });
-
         builder.HasAlternateKey(x => new { x.ChurchId, x.Id });
-
-        builder.HasOne<Church>()
-            .WithMany()
-            .HasForeignKey(x => x.ChurchId)
-            .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasOne<Employee>()
             .WithMany()
             .HasForeignKey(x => new { x.ChurchId, x.EmployeeId })
             .HasPrincipalKey(x => new { x.ChurchId, x.Id })
             .OnDelete(DeleteBehavior.Restrict);
-
-        // ApprovedByPersonId is a cross-module reference, no foreign key.
     }
 }

@@ -101,6 +101,8 @@ app.MapPlatformEndpoints();
 app.MapWorkflowEndpoints();
 app.MapGovernanceEndpoints();
 app.MapParishRegistryEndpoints();
+app.MapWorkforceEndpoints();
+app.MapFinanceEndpoints();
 app.MapMigrationEndpoints();
 
 if (app.Environment.IsDevelopment())

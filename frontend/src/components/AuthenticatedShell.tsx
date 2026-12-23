@@ -1,12 +1,15 @@
 import { useEffect, useState } from 'react';
 import { getCurrentUser, type AuthResult, type CurrentUser } from '../api';
 import { LanguageSwitcher, type Language } from './ui/LanguageSwitcher';
+import { AuditWorkspace } from './AuditWorkspace';
+import { FinanceWorkspace } from './FinanceWorkspace';
 import { GovernanceWorkspace } from './GovernanceWorkspace';
 import { OrganizationWorkspace } from './OrganizationWorkspace';
 import { ParishRegistryWorkspace } from './ParishRegistryWorkspace';
 import { PeopleWorkspace } from './PeopleWorkspace';
 import { PlatformWorkspace } from './PlatformWorkspace';
 import { WorkflowWorkspace } from './WorkflowWorkspace';
+import { WorkforceWorkspace } from './WorkforceWorkspace';
 import { UserManagementWorkspace } from './UserManagementWorkspace';
 
 type Props = {
@@ -140,7 +143,9 @@ export function AuthenticatedShell({ session, onSignOut }: Props) {
 
         <section className="workspace-main" aria-live="polite">
           {selected ? (
-            selected.code === 'governance' ? (
+            selected.code === 'audit' ? (
+              <AuditWorkspace accessToken={session.accessToken} permissions={currentUser?.permissions ?? []} />
+            ) : selected.code === 'governance' ? (
               <GovernanceWorkspace accessToken={session.accessToken} permissions={currentUser?.permissions ?? []} />
             ) : selected.code === 'organization' ? (
               <OrganizationWorkspace accessToken={session.accessToken} permissions={currentUser?.permissions ?? []} />
@@ -155,6 +160,10 @@ export function AuthenticatedShell({ session, onSignOut }: Props) {
               <PlatformWorkspace accessToken={session.accessToken} permissions={currentUser?.permissions ?? []} />
             ) : selected.code === 'workflow' ? (
               <WorkflowWorkspace accessToken={session.accessToken} permissions={currentUser?.permissions ?? []} />
+            ) : selected.code === 'workforce' ? (
+              <WorkforceWorkspace accessToken={session.accessToken} permissions={currentUser?.permissions ?? []} />
+            ) : selected.code === 'finance' ? (
+              <FinanceWorkspace accessToken={session.accessToken} permissions={currentUser?.permissions ?? []} />
             ) : (
               <>
               <p className="workspace-eyebrow">{t.welcome}, {currentUser?.userName}</p>

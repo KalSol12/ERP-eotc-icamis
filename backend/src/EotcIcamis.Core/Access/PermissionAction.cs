@@ -66,6 +66,12 @@ public static class WellKnownPages
     public const string WorkforceBenefits = "workforce.benefits";
     public const string WorkforceDisciplinary = "workforce.disciplinary";
     public const string WorkforceSalary = "workforce.salary";
+    public const string FinanceAccounts = "finance.accounts";
+    public const string FinanceCashAccounts = "finance.cashaccounts";
+    public const string FinanceBudgets = "finance.budgets";
+    public const string FinanceVouchers = "finance.vouchers";
+    public const string FinanceMemberDues = "finance.memberdues";
+    public const string FinanceReports = "finance.reports";
     public const string WorkflowDefinitions = "workflow.definitions";
     public const string WorkflowStages = "workflow.stages";
     public const string ApprovalMatrix = "workflow.approvalmatrix";

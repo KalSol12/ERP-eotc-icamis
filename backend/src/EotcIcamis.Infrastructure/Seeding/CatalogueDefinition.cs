@@ -21,13 +21,13 @@ public static class CatalogueDefinition
         (ModuleCodes.Identity, "Identity & Access", true),
         (ModuleCodes.Audit, "Audit", true),
         (ModuleCodes.Governance, "Governance", true),
-        (ModuleCodes.Workforce, "Workforce", false),
-        (ModuleCodes.Workflow, "Workflow", false),
-        (ModuleCodes.Finance, "Finance", false),
+        (ModuleCodes.Workforce, "Workforce", true),
+        (ModuleCodes.Workflow, "Workflow", true),
+        (ModuleCodes.Finance, "Finance", true),
         (ModuleCodes.Procurement, "Procurement", false),
         (ModuleCodes.Inventory, "Inventory", false),
         (ModuleCodes.Assets, "Assets", false),
-        (ModuleCodes.ParishRegistry, "Parish Registry", false),
+        (ModuleCodes.ParishRegistry, "Parish Registry", true),
         (ModuleCodes.Education, "Education", false),
         (ModuleCodes.Operations, "Operations", false),
     ];
@@ -106,6 +106,18 @@ public static class CatalogueDefinition
                 [PermissionAction.View, PermissionAction.Create, PermissionAction.Edit, PermissionAction.Delete],
             [WellKnownPages.WorkforceSalary] =
                 [PermissionAction.View, PermissionAction.Create, PermissionAction.Edit, PermissionAction.Delete],
+            [WellKnownPages.FinanceAccounts] =
+                [PermissionAction.View, PermissionAction.Create, PermissionAction.Edit, PermissionAction.Delete],
+            [WellKnownPages.FinanceCashAccounts] =
+                [PermissionAction.View, PermissionAction.Create, PermissionAction.Edit, PermissionAction.Delete],
+            [WellKnownPages.FinanceBudgets] =
+                [PermissionAction.View, PermissionAction.Create, PermissionAction.Edit, PermissionAction.Delete],
+            [WellKnownPages.FinanceVouchers] =
+                [PermissionAction.View, PermissionAction.Create, PermissionAction.Edit, PermissionAction.Delete, PermissionAction.Approve, PermissionAction.Reject],
+            [WellKnownPages.FinanceMemberDues] =
+                [PermissionAction.View, PermissionAction.Create, PermissionAction.Edit, PermissionAction.Delete],
+            [WellKnownPages.FinanceReports] =
+                [PermissionAction.View, PermissionAction.Print, PermissionAction.Export],
             [WellKnownPages.WorkflowDefinitions] =
                 [PermissionAction.View, PermissionAction.Create, PermissionAction.Edit, PermissionAction.Delete],
             [WellKnownPages.WorkflowStages] =
@@ -155,6 +167,12 @@ public static class CatalogueDefinition
             [WellKnownPages.WorkforceBenefits] = ("Benefits", ModuleCodes.Workforce),
             [WellKnownPages.WorkforceDisciplinary] = ("Disciplinary Records", ModuleCodes.Workforce),
             [WellKnownPages.WorkforceSalary] = ("Salary History", ModuleCodes.Workforce),
+            [WellKnownPages.FinanceAccounts] = ("Chart of Accounts", ModuleCodes.Finance),
+            [WellKnownPages.FinanceCashAccounts] = ("Cash & Bank Accounts", ModuleCodes.Finance),
+            [WellKnownPages.FinanceBudgets] = ("Budgets", ModuleCodes.Finance),
+            [WellKnownPages.FinanceVouchers] = ("Vouchers", ModuleCodes.Finance),
+            [WellKnownPages.FinanceMemberDues] = ("Member Dues", ModuleCodes.Finance),
+            [WellKnownPages.FinanceReports] = ("Financial Reports", ModuleCodes.Finance),
             [WellKnownPages.WorkflowDefinitions] = ("Workflow Definitions", ModuleCodes.Workflow),
             [WellKnownPages.WorkflowStages] = ("Workflow Stages", ModuleCodes.Workflow),
             [WellKnownPages.ApprovalMatrix] = ("Approval Matrix", ModuleCodes.Workflow),

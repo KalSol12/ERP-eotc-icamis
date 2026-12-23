@@ -6,6 +6,7 @@
   </Folder>
   <Folder Name="/src/Features/">
     <Project Path="src/Features/EotcIcamis.Audit/EotcIcamis.Audit.csproj" />
+    <Project Path="src/Features/EotcIcamis.Finance/EotcIcamis.Finance.csproj" />
     <Project Path="src/Features/EotcIcamis.Governance/EotcIcamis.Governance.csproj" />
     <Project Path="src/Features/EotcIcamis.Identity/EotcIcamis.Identity.csproj" />
     <Project Path="src/Features/EotcIcamis.Organization/EotcIcamis.Organization.csproj" />

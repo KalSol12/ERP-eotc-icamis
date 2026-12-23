@@ -81,6 +81,10 @@ public static class DependencyInjection
             provider.GetRequiredService<UnitOfWork>().Connection,
             npgsql => npgsql.MigrationsAssembly(typeof(ParishRegistryDbContext).Assembly.FullName)));
 
+        services.AddDbContext<FinanceDbContext>((provider, options) => options.UseNpgsql(
+            provider.GetRequiredService<UnitOfWork>().Connection,
+            npgsql => npgsql.MigrationsAssembly(typeof(FinanceDbContext).Assembly.FullName)));
+
         return services;
     }
 }
