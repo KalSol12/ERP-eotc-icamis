@@ -1235,8 +1235,8 @@ button:focus-visible, input:focus-visible {
   .registry-floating-form[open] {
     grid-template-columns: 348px minmax(0, 1fr);
     width: min(1160px, calc(100vw - 12px));
-    height: min(960px, calc(100dvh - 12px));
-    max-height: calc(100dvh - 12px);
+    height: min(820px, calc(100dvh - 36px));
+    max-height: calc(100dvh - 36px);
   }
   .registry-dialog-context {
     padding: 46px 36px 28px;
@@ -1258,3 +1258,269 @@ button:focus-visible, input:focus-visible {
     color: rgb(190 210 197 / .2);
   }
 }
+
+.registry-floating-form .registry-date-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 38px;
+  padding: 7px 10px;
+  border: 1px solid #bfc9c1;
+  border-radius: 8px;
+  background: #fff;
+  color: #26372f;
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  box-shadow: inset 0 1px 2px rgb(23 26 28 / .03);
+}
+.registry-date-trigger:hover { border-color: #82978a; }
+.registry-date-trigger:focus-visible { outline: 3px solid rgb(33 78 61 / .16); border-color: #214e3d; }
+.registry-date-trigger .is-placeholder { color: #879087; }
+.registry-date-trigger svg { width: 17px; height: 17px; flex: none; stroke: #214e3d; stroke-width: 1.5; }
+.registry-calendar-popover {
+  position: fixed;
+  z-index: 10000;
+  padding: 14px;
+  border: 1px solid #d8e1d5;
+  border-radius: 14px;
+  background: #fffefa;
+  color: #26372f;
+  box-shadow: 0 14px 36px rgb(37 34 27 / .18), 0 2px 6px rgb(37 34 27 / .08);
+}
+.registry-calendar-header { display: grid; grid-template-columns: 34px 1fr 34px; align-items: center; gap: 8px; margin-bottom: 12px; }
+.registry-calendar-period { display: flex; justify-content: center; gap: 5px; min-width: 0; }
+.registry-calendar-header > button { width: 34px; height: 34px; border: 1px solid #e0e6df; border-radius: 9px; background: #f1f4ee; color: #214e3d; font-size: 22px; line-height: 1; }
+.registry-calendar-header > button:hover { background: #e8eee7; }
+.registry-calendar-header-spacer { display: block; width: 34px; height: 34px; }
+.registry-calendar-period > button { display: inline-flex; align-items: center; gap: 5px; height: 34px; padding: 0 8px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: #25372e; font: inherit; font-size: 13px; font-weight: 650; }
+.registry-calendar-period > button svg { width: 14px; height: 14px; flex: none; stroke: #758078; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; transition: transform 140ms ease; }
+.registry-calendar-period > button[aria-expanded="true"] svg { transform: rotate(180deg); }
+.registry-calendar-period > button:hover, .registry-calendar-period > button[aria-expanded="true"] { border-color: #d8e1d5; background: #f1f4ee; }
+.registry-calendar-period-panel { display: grid; gap: 5px; padding: 3px 1px; }
+.registry-calendar-period-panel.is-month { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.registry-calendar-period-panel.is-year { grid-template-columns: repeat(4, minmax(0, 1fr)); max-height: 218px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #c5d0c5 transparent; }
+.registry-calendar-period-panel button { min-height: 34px; border: 1px solid transparent; border-radius: 8px; background: #f7f8f5; color: #34443a; font: inherit; font-size: 12px; }
+.registry-calendar-period-panel button:hover { border-color: #d8e1d5; background: #eef1eb; }
+.registry-calendar-period-panel button.is-current { border-color: #214e3d; background: #214e3d; color: #fffefa; font-weight: 600; }
+.registry-calendar-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; }
+.registry-calendar-weekday { display: grid; height: 30px; place-items: center; color: #657067; font-size: 10px; font-weight: 700; }
+.registry-calendar-empty { height: 34px; }
+.registry-calendar-grid button { height: 34px; border: 0; border-radius: 9px; background: transparent; color: #343129; font-size: 12px; }
+.registry-calendar-grid button:hover { background: #eef1eb; }
+.registry-calendar-grid button.is-today { box-shadow: inset 0 0 0 1px #9a7942; }
+.registry-calendar-grid button.is-selected { background: #214e3d; color: #fffefa; box-shadow: none; }
+.registry-calendar-footer { display: flex; justify-content: space-between; margin-top: 10px; padding-top: 10px; border-top: 1px solid #e2e4dd; }
+.registry-calendar-footer button { padding: 5px 8px; border: 0; border-radius: 7px; background: transparent; color: #214e3d; font-size: 11px; font-weight: 600; }
+.registry-calendar-footer button:hover { background: #eef1eb; }
+
+@media (min-width: 761px) {
+  .registry-floating-form[data-size="form"] .registry-dialog-context {
+    padding: 18px 32px 24px;
+    gap: 12px;
+  }
+  .registry-floating-form[data-size="form"][open] {
+    height: min(660px, calc(100dvh - 36px));
+    max-height: calc(100dvh - 36px);
+  }
+  .registry-floating-form[data-size="form"][open] { border-radius: 26px; }
+  .registry-floating-form[data-size="form"] .registry-dialog-brand { gap: 14px; font-size: 22px; line-height: 1.2; }
+  .registry-floating-form[data-size="form"] .registry-dialog-brand-icon { width: 40px; height: 40px; border-radius: 10px; }
+  .registry-floating-form[data-size="form"] .registry-dialog-brand-icon svg { width: 18px; height: 18px; }
+  .registry-floating-form[data-size="form"] .registry-dialog-context > p { max-width: 220px; margin-top: 4px; font-size: 12px; line-height: 1.5; }
+  .registry-floating-form[data-size="form"] .registry-dialog-context-rule { margin: 8px 0 4px; }
+  .registry-floating-form[data-size="form"] .registry-dialog-nav-label { font-size: 9px; letter-spacing: .14em; }
+  .registry-floating-form[data-size="form"] .registry-dialog-nav { gap: 4px; margin-top: 0; }
+  .registry-floating-form[data-size="form"] .registry-dialog-nav button { min-height: 32px; gap: 9px; padding: 4px 0; font-size: 12px; }
+  .registry-floating-form[data-size="form"] .registry-dialog-nav button span { min-width: 28px; height: 26px; border-radius: 7px; font-size: 9px; }
+  .registry-floating-form[data-size="medium"][open] {
+    grid-template-columns: 300px minmax(0, 1fr);
+    width: min(980px, calc(100vw - 36px));
+    height: min(740px, calc(100dvh - 36px));
+  }
+  .registry-floating-form[data-size="compact"][open] {
+    grid-template-columns: 248px minmax(0, 1fr);
+    width: min(760px, calc(100vw - 36px));
+    height: auto;
+    min-height: 410px;
+    max-height: calc(100dvh - 36px);
+  }
+  .registry-floating-form[data-size="compact"] .registry-dialog-context { padding: 22px 24px 22px; gap: 10px; }
+  .registry-floating-form[data-size="compact"] .registry-dialog-brand { gap: 12px; font-size: 20px; }
+  .registry-floating-form[data-size="compact"] .registry-dialog-brand-icon { width: 36px; height: 36px; }
+  .registry-floating-form[data-size="compact"] .registry-dialog-brand-icon svg { width: 18px; height: 18px; }
+  .registry-floating-form[data-size="compact"] .registry-dialog-context > p { max-width: 190px; margin-top: 0; font-size: 11px; line-height: 1.5; }
+  .registry-floating-form[data-size="compact"] .registry-dialog-context-rule { margin: 16px 0 2px; }
+  .registry-floating-form[data-size="compact"] .registry-dialog-nav-label { font-size: 9px; }
+  .registry-floating-form[data-size="compact"] .registry-dialog-nav { margin-top: 0; }
+  .registry-floating-form[data-size="compact"] .registry-dialog-nav button { min-height: 34px; font-size: 11px; }
+  .registry-floating-form[data-size="compact"] .registry-dialog-arches { width: 220px; height: 198px; }
+  .registry-floating-form[data-size="compact"] .governance-form { padding: 20px 24px 0; }
+  .registry-floating-form[data-size="medium"] .registry-dialog-context,
+  .registry-floating-form[data-size="compact"] .registry-dialog-context { padding: 18px 24px 22px; gap: 12px; }
+  .registry-floating-form[data-size="medium"] .registry-dialog-brand,
+  .registry-floating-form[data-size="compact"] .registry-dialog-brand { gap: 14px; font-size: 22px; line-height: 1.2; }
+  .registry-floating-form[data-size="medium"] .registry-dialog-brand-icon,
+  .registry-floating-form[data-size="compact"] .registry-dialog-brand-icon { width: 40px; height: 40px; border-radius: 10px; }
+  .registry-floating-form[data-size="medium"] .registry-dialog-brand-icon svg,
+  .registry-floating-form[data-size="compact"] .registry-dialog-brand-icon svg { width: 18px; height: 18px; }
+  .registry-floating-form[data-size="medium"] .registry-dialog-context > p,
+  .registry-floating-form[data-size="compact"] .registry-dialog-context > p { max-width: 220px; margin-top: 4px; font-size: 12px; line-height: 1.5; }
+  .registry-floating-form[data-size="medium"] .registry-dialog-context-rule,
+  .registry-floating-form[data-size="compact"] .registry-dialog-context-rule { margin: 8px 0 4px; }
+  .registry-floating-form[data-size="medium"] .registry-dialog-nav-label,
+  .registry-floating-form[data-size="compact"] .registry-dialog-nav-label { font-size: 9px; letter-spacing: .14em; }
+  .registry-floating-form[data-size="medium"] .registry-dialog-nav,
+  .registry-floating-form[data-size="compact"] .registry-dialog-nav { gap: 4px; margin-top: 0; }
+  .registry-floating-form[data-size="medium"] .registry-dialog-nav button,
+  .registry-floating-form[data-size="compact"] .registry-dialog-nav button { min-height: 32px; gap: 9px; padding: 4px 0; font-size: 12px; }
+  .registry-floating-form[data-size="medium"] .registry-dialog-nav button span,
+  .registry-floating-form[data-size="compact"] .registry-dialog-nav button span { min-width: 28px; height: 26px; border-radius: 7px; font-size: 9px; }
+.registry-floating-form[data-size="compact"] .registry-dialog-header { padding-bottom: 16px; }
+.registry-floating-form[data-size="compact"] .governance-form { gap: 12px; }
+.registry-floating-form[data-size="medium"] .governance-form { gap: 12px 14px; }
+.registry-history-list { display: grid; align-content: start; gap: 8px; }
+.registry-history-list article { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 4px 10px; padding: 11px 12px; border: 1px solid #dce6de; border-radius: 10px; background: #f5f8f5; }
+.registry-history-kind { grid-column: 1 / -1; color: #657b6c; font-size: 10px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.registry-history-list article strong { color: #26372f; font-size: 13px; }
+.registry-history-list article time { color: #657067; font-size: 11px; text-align: right; }
+.registry-history-list article .governance-action { grid-column: 1 / -1; justify-self: start; min-height: 30px; margin-top: 3px; }
+.registry-detail-identity { display: flex; align-items: center; gap: 8px; margin: 0; color: #26372f; font-size: 13px; }
+.registry-detail-identity strong { font-size: 14px; }
+.registry-detail-identity span { padding: 3px 8px; border: 1px solid #d8e1d5; border-radius: 999px; background: #f1f4ee; color: #385b46; font-size: 11px; font-weight: 600; }
+.sacrament-wizard-progress { display: grid; gap: 8px; padding-bottom: 12px; border-bottom: 1px solid #e4e9e3; }
+.sacrament-wizard-progress > div:first-child { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.sacrament-wizard-progress > div:first-child span { color: #708076; font-size: 10px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
+.sacrament-wizard-progress > div:first-child strong { color: #26372f; font-size: 13px; }
+.sacrament-wizard-track { height: 4px; overflow: hidden; border-radius: 999px; background: #e5eae5; }
+.sacrament-wizard-track span { display: block; height: 100%; border-radius: inherit; background: #214e3d; transition: width 180ms ease; }
+.sacrament-wizard-step { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; gap: 14px 16px; }
+.sacrament-wizard-step[hidden] { display: none; }
+@media (max-width: 760px) {
+  .sacrament-wizard-step { grid-template-columns: 1fr; gap: 12px; }
+  .sacrament-wizard-progress > div:first-child { align-items: flex-start; flex-direction: column; gap: 3px; }
+}
+.registry-floating-form .governance-form .registry-actions-row {
+  position: sticky;
+  z-index: 2;
+  bottom: 0;
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+  margin: 0 -32px;
+  padding: 14px 32px;
+  border-top: 1px solid #dfe5dd;
+  background: #f5f7f2;
+}
+.registry-floating-form .registry-actions-row .governance-primary,
+.registry-floating-form .registry-actions-row .governance-action {
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 10px;
+  font-size: 13px;
+}
+.registry-floating-form .registry-actions-row .governance-primary { border-color: #183d32; background: #183d32; color: #fffefa; }
+.registry-floating-form .registry-actions-row .governance-primary:hover { background: #214e3d; }
+.registry-floating-form .registry-actions-row .governance-action { border-color: #c8d7ce; background: #fffefa; color: #244d3b; }
+.registry-floating-form .registry-actions-row .governance-action:hover { background: #edf3ee; }
+@media (min-width: 761px) {
+  .registry-floating-form[data-size="compact"] .governance-form .registry-actions-row { margin-right: -24px; margin-left: -24px; padding-right: 24px; padding-left: 24px; }
+}
+@media (max-width: 760px) {
+  .registry-floating-form .governance-form .registry-actions-row { margin-right: -18px; margin-left: -18px; padding: 12px 18px; }
+}
+}
+
+/* Shared select chevron: consistent size, inset and contrast across workspaces. */
+select:not([multiple]) {
+  -webkit-appearance: none;
+  appearance: none;
+  padding-right: 36px !important;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 20 20' fill='none'%3E%3Cpath d='m5 7.5 5 5 5-5' stroke='%23526b5b' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 11px center;
+  background-size: 16px 16px;
+}
+select:not([multiple]):focus-visible {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 20 20' fill='none'%3E%3Cpath d='m5 7.5 5 5 5-5' stroke='%23183d32' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+select:not([multiple]) {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 20 20' fill='none'%3E%3Cpath d='m5 7.5 5 5 5-5' stroke='%23526b5b' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") !important;
+  background-repeat: no-repeat !important;
+  background-position: right 11px center !important;
+  background-size: 16px 16px !important;
+}
+.registry-history-list { display: grid; gap: 8px; }
+.registry-history-list article { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 4px 10px; padding: 11px 12px; border: 1px solid #dce6de; border-radius: 10px; background: #f5f8f5; }
+.registry-history-kind { grid-column: 1 / -1; color: #657b6c; font-size: 10px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.registry-history-list article strong { color: #26372f; font-size: 13px; }
+.registry-history-list article time { color: #657067; font-size: 11px; text-align: right; }
+.registry-history-list article .governance-action { grid-column: 1 / -1; justify-self: start; min-height: 30px; margin-top: 3px; }
+.registry-floating-form[data-size="form"][open],
+.registry-floating-form[data-size="medium"][open],
+.registry-floating-form[data-size="compact"][open] {
+  height: fit-content;
+  min-height: 0;
+  max-height: calc(100dvh - 36px);
+}
+.registry-floating-form .governance-form {
+  flex: 0 1 auto;
+  max-height: calc(100dvh - 220px);
+  overflow-y: auto;
+}
+@media (max-width: 760px) {
+  .registry-floating-form[data-size="form"][open],
+  .registry-floating-form[data-size="medium"][open],
+  .registry-floating-form[data-size="compact"][open] {
+    height: fit-content;
+    min-height: 0;
+    max-height: calc(100dvh - 20px);
+  }
+  .registry-floating-form .governance-form { max-height: calc(100dvh - 170px); }
+}
+
+/* Green workspace theme and compact registry row actions. */
+:root { --system-green: #183d32; --system-green-hover: #285344; --system-green-soft: #eaf0ec; --system-green-border: #c8d7ce; }
+button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline-color: #2b684f; }
+.sign-in-button, .governance-primary { border-color: var(--system-green); background: var(--system-green); }
+.sign-in-button:hover, .governance-primary:hover { background: #214e3d; }
+.brand-panel { background: var(--system-green); }
+.workspace-sidebar { border-color: #355b4d; background: var(--system-green); }
+.workspace-sidebar-heading { border-color: #456458; }
+.workspace-sidebar-footer { border-color: #456458; color: #c8d3cc; }
+.sidebar-footer-line { background: #9ab7a3; }
+.workspace-module:hover { background: #285344; color: #fffefa; }
+.workspace-module.is-selected { border-color: #507662; background: #285344; color: #f3e4b7; box-shadow: inset 3px 0 #c8d8cc; }
+.workspace-module.is-selected .workspace-module-icon { background: #35634f; color: #f3e4b7; }
+.sidebar-brand-mark { border-color: #547467; background: #244d40; }
+.sidebar-overline, .workspace-header-context .workspace-eyebrow, .header-context-label, .workspace-eyebrow { color: #285b43; }
+.language-toggle { border-color: #c8d7ce; background: #eef3ee; color: #244d3b; }
+.language-toggle:hover { border-color: #94b09c; background: #e6efe8; }
+.language-toggle-icon { color: #285b43; }
+.workspace-user-avatar { border-color: #c8d7ce; background: #eaf0ec; color: #214e3d; }
+.workspace-profile summary:hover, .workspace-profile[open] summary { border-color: #b8cfc0; background: #edf3ee; }
+.workspace-profile-menu { border-color: #d8e1d5; }
+.workspace-profile-menu .workspace-signout:hover { background: #edf3ee; }
+.governance-tab.is-active { border-color: #2d684f; background: var(--system-green-soft); color: var(--system-green); }
+.governance-checkbox input { accent-color: var(--system-green); }
+.workspace-layout.is-sidebar-collapsed .workspace-sidebar { background: var(--system-green); }
+.parish-registry-workspace .registry-section-nav .governance-tab:hover { border-color: #b8cfc0; background: #f0f4f0; }
+.parish-registry-workspace .registry-section-nav .governance-tab.is-active { border-color: #4d7a62; background: var(--system-green-soft); box-shadow: inset 0 0 0 1px #4d7a62; }
+.parish-registry-workspace .registry-section-nav .governance-tab.is-active .registry-section-icon { background: #dce9df; color: var(--system-green); }
+.parish-registry-workspace .registry-section-nav .governance-tab.is-active .registry-section-text strong { color: var(--system-green); }
+.registry-header-icon, .registry-section-icon { border-color: #d5e1d7; background: #edf3ee; color: var(--system-green); }
+.registry-add-button, .parish-registry-workspace .governance-primary { border-color: var(--system-green); background: var(--system-green); color: #fffefa; }
+.registry-add-button:hover, .parish-registry-workspace .governance-primary:hover { background: #214e3d; }
+.parish-registry-workspace .governance-action { border-color: #c8d7ce; color: #244d3b; }
+.parish-registry-workspace .governance-action:hover { border-color: #9ebaa6; background: #edf3ee; }
+.registry-action-menu { position: relative; display: inline-block; }
+.registry-action-menu > summary { display: grid; place-items: center; width: 24px; height: 24px; border: 0; border-radius: 6px; background: transparent; color: #244d3b; cursor: pointer; list-style: none; }
+.registry-action-menu > summary::-webkit-details-marker { display: none; }
+.registry-action-menu > summary span { display: block; margin-top: -6px; font-family: Inter, sans-serif; font-size: 20px; font-weight: 700; letter-spacing: 1px; line-height: 1; }
+.registry-action-menu > summary:hover, .registry-action-menu[open] > summary { background: #edf3ee; }
+.registry-action-menu-panel { position: fixed; z-index: 10010; display: grid; min-width: 176px; padding: 5px; border: 1px solid #d8e1d5; border-radius: 10px; background: #fffefa; box-shadow: 0 8px 24px rgb(25 50 38 / .16); }
+.registry-action-menu-panel button { min-height: 34px; padding: 0 9px; border: 0; border-radius: 7px; background: transparent; color: #26372f; font-size: 12px; text-align: left; }
+.registry-action-menu-panel button:hover, .registry-action-menu-panel button:focus-visible { background: #edf3ee; color: #183d32; }
