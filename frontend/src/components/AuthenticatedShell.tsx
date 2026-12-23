@@ -1,10 +1,13 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { getCurrentUser, type AuthResult, type CurrentUser } from '../api';
 import { LanguageSwitcher, type Language } from './ui/LanguageSwitcher';
+import { ModuleNavItem } from './ui/ModuleNavItem';
+import { SidebarToggle } from './ui/SidebarToggle';
 import { AuditWorkspace } from './AuditWorkspace';
 import { FinanceWorkspace } from './FinanceWorkspace';
 import { GovernanceWorkspace } from './GovernanceWorkspace';
 import { OrganizationWorkspace } from './OrganizationWorkspace';
+import { moduleFromHash, moduleLink } from '../lib/moduleLinks';
 import { ParishRegistryWorkspace } from './ParishRegistryWorkspace';
 import { PeopleWorkspace } from './PeopleWorkspace';
 import { PlatformWorkspace } from './PlatformWorkspace';
@@ -62,12 +65,41 @@ const shellCopy = {
 } as const;
 
 export function AuthenticatedShell({ session, onSignOut }: Props) {
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [mobileViewport, setMobileViewport] = useState(() => window.matchMedia('(max-width: 767px)').matches);
+  useEffect(() => {
+    const media = window.matchMedia('(max-width: 767px)');
+    const update = () => setMobileViewport(media.matches);
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, []);
+  const rail = sidebarCollapsed && !mobileViewport;
+  useEffect(() => {
+    function handleSidebarShortcut(event: KeyboardEvent) {
+      if ((event.metaKey || event.ctrlKey) && event.key === '\\') {
+        event.preventDefault();
+        if (window.matchMedia('(max-width: 767px)').matches) setSidebarOpen(value => !value);
+        else setSidebarCollapsed(value => !value);
+      }
+    }
+    window.addEventListener('keydown', handleSidebarShortcut);
+    return () => window.removeEventListener('keydown', handleSidebarShortcut);
+  }, []);
+  const profileRef = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    function dismissProfile(event: PointerEvent) {
+      if (profileRef.current && !profileRef.current.contains(event.target as Node)) profileRef.current.open = false;
+    }
+    document.addEventListener('pointerdown', dismissProfile);
+    return () => document.removeEventListener('pointerdown', dismissProfile);
+  }, []);
   const [language, setLanguage] = useState<Language>('en');
   const [currentUser, setCurrentUser] = useState<CurrentUser | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [selectedModule, setSelectedModule] = useState<string | null>(
-    () => new URLSearchParams(window.location.hash.slice(1)).get('module'),
+    () => moduleFromHash(window.location.hash),
   );
   const t = shellCopy[language];
 
@@ -84,7 +116,7 @@ export function AuthenticatedShell({ session, onSignOut }: Props) {
   }
 
   useEffect(() => {
-    const syncRoute = () => setSelectedModule(new URLSearchParams(window.location.hash.slice(1)).get('module'));
+    const syncRoute = () => setSelectedModule(moduleFromHash(window.location.hash));
     window.addEventListener('hashchange', syncRoute);
     void loadProfile();
     return () => window.removeEventListener('hashchange', syncRoute);
@@ -102,22 +134,57 @@ export function AuthenticatedShell({ session, onSignOut }: Props) {
   const selected = accessibleModules.find((module) => module.code === selectedModule);
 
   return (
-    <main className="workspace-layout" lang={language}>
+    <main className={'workspace-layout' + (sidebarCollapsed ? ' is-sidebar-collapsed' : '')} lang={language}>
       <header className="workspace-header">
-        <div>
-          <p className="workspace-eyebrow">{t.church}</p>
-          <strong>EOTC ICAMIS</strong>
+        <div className="header-leading">
+          <span className="desktop-panel-toggle"><SidebarToggle expanded={!sidebarCollapsed} onClick={() => setSidebarCollapsed(value => !value)}
+            label={sidebarCollapsed ? (language === 'am' ? 'ዝርዝሩን ዘርጋ' : 'Expand sidebar') : (language === 'am' ? 'ዝርዝሩን አጥብብ' : 'Collapse sidebar')} /></span>
+          <span className="mobile-panel-toggle"><SidebarToggle expanded={sidebarOpen} onClick={() => setSidebarOpen(value => !value)}
+            label={sidebarOpen ? (language === 'am' ? 'ዝርዝሩን ዝጋ' : 'Close sidebar') : (language === 'am' ? 'ዝርዝሩን ክፈት' : 'Open sidebar')} /></span>
+        <div className="workspace-header-context">
+          <span className="header-context-label">{t.church}</span>
+          <span className="header-context-separator" aria-hidden="true">/</span>
+          <strong>{selected?.label ?? 'EOTC ICAMIS'}</strong>
+        </div>
         </div>
         <div className="workspace-header-actions">
           <LanguageSwitcher value={language} onChange={setLanguage} />
-          <span className="workspace-user">{currentUser?.userName ?? session.userName}</span>
-          <button className="workspace-signout" type="button" onClick={() => void onSignOut()}>{t.signOut}</button>
+          <details ref={profileRef} className="workspace-profile" onBlur={event => {
+            if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
+          }} onKeyDown={event => {
+            if (event.key === 'Escape') {
+              event.currentTarget.open = false;
+              event.currentTarget.querySelector('summary')?.focus();
+            }
+          }}>
+            <summary aria-label={language === 'am' ? 'የመለያ ዝርዝር' : 'Profile menu'}>
+              <span className="workspace-user-avatar" aria-hidden="true">{(currentUser?.userName ?? session.userName).slice(0, 1).toLocaleUpperCase()}</span>
+            </summary>
+            <div className="workspace-profile-menu">
+              <div className="profile-menu-heading">
+                <span className="workspace-user-avatar" aria-hidden="true">{(currentUser?.userName ?? session.userName).slice(0, 1).toLocaleUpperCase()}</span>
+                <div><span>{language === 'am' ? 'የገቡበት መለያ' : 'Signed in as'}</span>
+                  <div className="profile-menu-name">{currentUser?.userName ?? session.userName}</div></div>
+              </div>
+              <button className="workspace-signout" type="button" onClick={event => {
+                const menu = event.currentTarget.closest('details');
+                if (menu) menu.open = false;
+                void onSignOut();
+              }}>
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M10 4H5v16h5M14 8l4 4-4 4M9 12h9" /></svg>
+                {t.signOut}
+              </button>
+            </div>
+          </details>
         </div>
       </header>
 
       <div className="workspace-content">
-        <aside className="workspace-sidebar">
-          <h1>{t.modules}</h1>
+        <aside id="workspace-sidebar-panel" className={'workspace-sidebar' + (sidebarOpen ? ' is-open' : '')}>
+          <div className="workspace-sidebar-heading">
+            <div className="sidebar-brand-mark" aria-hidden="true"><img src="/church-emblem.png" alt="" /></div>
+            <div><p className="sidebar-overline">EOTC · ICAMIS</p><h1>{t.modules}</h1></div>
+          </div>
           {loading && <p role="status">{t.loading}</p>}
           {loadError && (
             <div className="workspace-error" role="alert">
@@ -126,19 +193,12 @@ export function AuthenticatedShell({ session, onSignOut }: Props) {
             </div>
           )}
           {!loading && !loadError && accessibleModules.length === 0 && <p>{t.noModules}</p>}
-          <nav aria-label={t.modules}>
-            {accessibleModules.map((module) => (
-              <button
-                key={module.code}
-                type="button"
-                className={selectedModule === module.code ? 'workspace-module is-selected' : 'workspace-module'}
-                aria-current={selectedModule === module.code ? 'page' : undefined}
-                onClick={() => { window.location.hash = `module=${encodeURIComponent(module.code)}`; }}
-              >
-                {module.label}
-              </button>
-            ))}
+          <nav id="workspace-module-nav" aria-label={t.modules}>
+            {accessibleModules.map(module => <ModuleNavItem key={module.code} code={module.code} label={module.label}
+              selected={selectedModule === module.code} collapsed={rail}
+              onSelect={() => { window.location.hash = moduleLink(module.code); setSidebarOpen(false); }} />)}
           </nav>
+          <div className="workspace-sidebar-footer"><span className="sidebar-footer-line" />{t.church}</div>
         </aside>
 
         <section className="workspace-main" aria-live="polite">
