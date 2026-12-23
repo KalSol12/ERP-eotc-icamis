@@ -1,4 +1,5 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { createPortal } from 'react-dom';
 import {
   getOrganizationData,
   getParishData,
@@ -92,10 +93,10 @@ function sacramentLabel(value: unknown): string {
 }
 
 function formatDualDate(gregorian: unknown, dual: unknown): string {
-  if (!gregorian) return '—';
   const d = dual as DualDateDto | null | undefined;
   const eth = d?.ethiopian?.formattedAm;
-  return eth ? `${String(gregorian)} (${eth})` : String(gregorian);
+  if (gregorian) return String(gregorian);
+  return eth || '—';
 }
 
 function readDualInput(data: FormData, prefix: string): DualDateInput | null {
@@ -130,12 +131,100 @@ function intOrNull(value: FormDataEntryValue | null): number | null {
 
 type DualDateFieldProps = { name: string; label: string; defaultValue?: string; required?: boolean; gregorianOnly?: boolean };
 
+function RegistryDatePicker({ name, value, onChange, label, required = false }: { name: string; value: string; onChange: (value: string) => void; label: string; required?: boolean }) {
+  const trigger = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
+  const [periodPicker, setPeriodPicker] = useState<'month' | 'year' | null>(null);
+  const currentYearButton = useRef<HTMLButtonElement>(null);
+  const [position, setPosition] = useState({ top: 0, left: 0, width: 288 });
+  const [month, setMonth] = useState(() => {
+    const date = value ? new Date(`${value}T12:00:00`) : new Date();
+    return new Date(date.getFullYear(), date.getMonth(), 1);
+  });
+  const selected = value ? new Date(`${value}T12:00:00`) : null;
+  const firstWeekday = new Date(month.getFullYear(), month.getMonth(), 1).getDay();
+  const daysInMonth = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
+  const updatePosition = () => {
+    const rect = trigger.current?.getBoundingClientRect();
+    if (!rect) return;
+    const width = Math.min(304, window.innerWidth - 24);
+    setPosition({ top: Math.min(rect.bottom + 8, window.innerHeight - 340), left: Math.max(12, Math.min(rect.left, window.innerWidth - width - 12)), width });
+  };
+  useEffect(() => {
+    if (!open) return;
+    updatePosition();
+    const closeOutside = (event: PointerEvent) => {
+      if (!trigger.current?.contains(event.target as Node) && !(event.target as Element).closest?.('.registry-calendar-popover')) setOpen(false);
+    };
+    const closeEscape = (event: KeyboardEvent) => { if (event.key === 'Escape') { setOpen(false); trigger.current?.focus(); } };
+    window.addEventListener('resize', updatePosition);
+    window.addEventListener('scroll', updatePosition, true);
+    document.addEventListener('pointerdown', closeOutside);
+    document.addEventListener('keydown', closeEscape);
+    return () => {
+      window.removeEventListener('resize', updatePosition);
+      window.removeEventListener('scroll', updatePosition, true);
+      document.removeEventListener('pointerdown', closeOutside);
+      document.removeEventListener('keydown', closeEscape);
+    };
+  }, [open]);
+  useEffect(() => {
+    if (periodPicker === 'year' && currentYearButton.current?.parentElement) {
+      const panel = currentYearButton.current.parentElement;
+      panel.scrollTop = currentYearButton.current.offsetTop - panel.clientHeight / 2;
+    }
+  }, [periodPicker]);
+  const chooseDay = (day: number) => {
+    const date = new Date(month.getFullYear(), month.getMonth(), day);
+    onChange(`${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`);
+    setOpen(false);
+  };
+  const displayValue = selected ? selected.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : '';
+  return <>
+    <input type="hidden" name={name} value={value} />
+    <button ref={trigger} type="button" className="registry-date-trigger" aria-label={`${label}${displayValue ? `, ${displayValue}` : ''}`} aria-required={required || undefined} aria-haspopup="dialog" aria-expanded={open} onClick={() => { if (!open) updatePosition(); setOpen(!open); }}>
+      <span className={value ? '' : 'is-placeholder'}>{displayValue || 'Select date'}</span>
+      <svg aria-hidden="true" viewBox="0 0 20 20" fill="none"><rect x="3" y="4.5" width="14" height="13" rx="2"/><path d="M6.5 2.8v3.4M13.5 2.8v3.4M3 8h14"/></svg>
+    </button>
+    {open && typeof document !== 'undefined' && createPortal(<div className="registry-calendar-popover" role="dialog" aria-label={`${label} calendar`} style={{ top: position.top, left: position.left, width: position.width }}>
+      <div className="registry-calendar-header">
+        {periodPicker ? <span className="registry-calendar-header-spacer" aria-hidden="true" /> : <button type="button" aria-label="Previous month" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))}>‹</button>}
+        <div className="registry-calendar-period">
+          <button type="button" aria-label="Choose month" aria-expanded={periodPicker === 'month'} onClick={() => setPeriodPicker(periodPicker === 'month' ? null : 'month')}>
+            {month.toLocaleDateString(undefined, { month: 'long' })}<svg aria-hidden="true" viewBox="0 0 20 20" fill="none"><path d="m5 7.5 5 5 5-5" /></svg>
+          </button>
+          <button type="button" aria-label="Choose year" aria-expanded={periodPicker === 'year'} onClick={() => setPeriodPicker(periodPicker === 'year' ? null : 'year')}>
+            {month.getFullYear()}<svg aria-hidden="true" viewBox="0 0 20 20" fill="none"><path d="m5 7.5 5 5 5-5" /></svg>
+          </button>
+        </div>
+        {periodPicker ? <span className="registry-calendar-header-spacer" aria-hidden="true" /> : <button type="button" aria-label="Next month" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))}>›</button>}
+      </div>
+      {periodPicker ? <div className={`registry-calendar-period-panel is-${periodPicker}`} role="group" aria-label={`Choose ${periodPicker}`}>
+        {periodPicker === 'month'
+          ? Array.from({ length: 12 }, (_, index) => <button type="button" key={index} className={month.getMonth() === index ? 'is-current' : ''} onClick={() => { setMonth(new Date(month.getFullYear(), index, 1)); setPeriodPicker(null); }}>{new Date(2000, index, 1).toLocaleDateString(undefined, { month: 'short' })}</button>)
+          : Array.from({ length: 201 }, (_, index) => 1900 + index).map(year => <button ref={year === month.getFullYear() ? currentYearButton : undefined} type="button" key={year} className={month.getFullYear() === year ? 'is-current' : ''} onClick={() => { setMonth(new Date(year, month.getMonth(), 1)); setPeriodPicker(null); }}>{year}</button>)}
+      </div> : <div className="registry-calendar-grid" role="grid">
+        {['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].map(day => <span className="registry-calendar-weekday" key={day}>{day}</span>)}
+        {Array.from({ length: firstWeekday }, (_, index) => <span className="registry-calendar-empty" key={`empty-${index}`} />)}
+        {Array.from({ length: daysInMonth }, (_, index) => {
+          const day = index + 1;
+          const isSelected = selected?.getFullYear() === month.getFullYear() && selected?.getMonth() === month.getMonth() && selected?.getDate() === day;
+          const isToday = new Date().toDateString() === new Date(month.getFullYear(), month.getMonth(), day).toDateString();
+          return <button type="button" role="gridcell" aria-selected={isSelected} className={`${isSelected ? 'is-selected' : ''} ${isToday ? 'is-today' : ''}`} key={day} onClick={() => chooseDay(day)}>{day}</button>;
+        })}
+      </div>}
+      <div className="registry-calendar-footer"><button type="button" onClick={() => { const today = new Date(); setMonth(new Date(today.getFullYear(), today.getMonth(), 1)); onChange(`${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`); setOpen(false); }}>Today</button><button type="button" onClick={() => setOpen(false)}>Close</button></div>
+    </div>, trigger.current?.closest('dialog') ?? document.body)}
+  </>;
+}
+
 function DualDateField({ name, label, defaultValue = '', required = false, gregorianOnly = false }: DualDateFieldProps) {
+  const [value, setValue] = useState(defaultValue);
   return (
     <div className={'registry-dual-date registry-span-full' + (gregorianOnly ? ' registry-single-date' : '')}>
       <label className="governance-field">
         <span className="registry-date-label">{label}{gregorianOnly ? '' : ' (Gregorian)'}{name === 'endedDate' && <small className="registry-required-badge">Required if inactive</small>}</span>
-        <input name={name} type="date" defaultValue={defaultValue} required={gregorianOnly && required} />
+        <RegistryDatePicker name={name} value={value} onChange={setValue} label={label} required={required} />
       </label>
       {!gregorianOnly && <>
       <label className="governance-field">
@@ -174,6 +263,7 @@ export function ParishRegistryWorkspace({ accessToken, permissions }: Props) {
   const [profile, setProfile] = useState<Record<string, unknown> | null>(null);
   const [history, setHistory] = useState<Row[]>([]);
   const [sacramentType, setSacramentType] = useState('Baptism');
+  const [sacramentStep, setSacramentStep] = useState(0);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
@@ -193,6 +283,28 @@ export function ParishRegistryWorkspace({ accessToken, permissions }: Props) {
     return () => { active = false; };
   }, [sectionId, accessToken, revision]);
 
+  useEffect(() => {
+    const closeOutside = (event: PointerEvent) => {
+      const target = event.target as Node | null;
+      document.querySelectorAll<HTMLDetailsElement>('.registry-action-menu[open]').forEach(menu => {
+        if (target && !menu.contains(target)) menu.removeAttribute('open');
+      });
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      document.querySelectorAll<HTMLDetailsElement>('.registry-action-menu[open]').forEach(menu => {
+        menu.removeAttribute('open');
+        menu.querySelector('summary')?.focus();
+      });
+    };
+    document.addEventListener('pointerdown', closeOutside);
+    document.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.removeEventListener('pointerdown', closeOutside);
+      document.removeEventListener('keydown', closeOnEscape);
+    };
+  }, []);
+
   function open(next: Mode, row: Row | null = null) {
     setMode(next);
     setItem(row);
@@ -202,6 +314,7 @@ export function ParishRegistryWorkspace({ accessToken, permissions }: Props) {
     setProfile(null);
     if (next === 'new' && sectionId === 'sacraments') {
       setSacramentType(row?.type ? String(row.type) : 'Baptism');
+      setSacramentStep(0);
     }
     if (next === 'history' && row) {
       void Promise.all([
@@ -310,6 +423,11 @@ export function ParishRegistryWorkspace({ accessToken, permissions }: Props) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
     const eventDateInput = readDualInput(data, 'eventDate');
+    if (!String(data.get('personId') ?? '').trim()) {
+      setError('Select the person for this sacrament entry.');
+      setSacramentStep(0);
+      return;
+    }
     if (!eventDateInput) {
       setError('Enter either a Gregorian or Ethiopian event date.');
       return;
@@ -506,7 +624,7 @@ export function ParishRegistryWorkspace({ accessToken, permissions }: Props) {
       ) : (
         <>
           {sectionId === 'memberships' && (mode === 'new' || mode === 'edit') && (
-            <RegistryFloatingForm section={selected.label} mode={mode === 'edit' ? 'edit' : 'new'} busy={busy} error={error} onClose={() => setMode(null)}>
+            <RegistryFloatingForm section={selected.label} mode={mode === 'edit' ? 'edit' : 'new'} size={mode === 'edit' ? 'compact' : 'form'} title={mode === 'edit' ? 'Edit parish membership' : undefined} contextDescription={mode === 'edit' ? 'Update the member number, household link, or current status.' : undefined} navSections={mode === 'edit' ? ['Membership details'] : undefined} busy={busy} error={error} onClose={() => setMode(null)}>
               <form key={`mem-${mode}-${item?.id ?? 'new'}`} className="governance-form" onSubmit={(e) => void submitMembership(e)}>
               <div className="registry-form-section-heading" data-registry-section="0" tabIndex={-1}>
                 <h3>Member details</h3><p>Choose who the record belongs to and how it should appear in the registry.</p>
@@ -549,10 +667,6 @@ export function ParishRegistryWorkspace({ accessToken, permissions }: Props) {
                   </div>
                 </>
               )}
-              <label className="governance-field registry-span-full" data-registry-section="2" tabIndex={-1}>
-                <span>Notes</span>
-                <textarea className="registry-textarea" name="notes" placeholder="Add relevant membership notes" defaultValue={String(item?.notes ?? '')} />
-              </label>
               <div className="registry-actions-row registry-span-full">
                 <button className="governance-action" type="button" onClick={() => setMode(null)}>Cancel</button>
                 <button className="governance-primary" disabled={busy}>{mode === 'new' ? 'Save member' : 'Save changes'}</button>
@@ -561,8 +675,8 @@ export function ParishRegistryWorkspace({ accessToken, permissions }: Props) {
           )}
 
           {mode === 'profile' && item && profile && (
+            <RegistryFloatingForm section="Members" mode="edit" size="medium" title="Member profile" description={`Profile details for ${personName(item.personId)}.`} contextDescription="Personal details and parish information for this member." navSections={["Profile details"]} busy={busy} error={error} onClose={() => setMode(null)}>
             <form key={`profile-${item.id}`} className="governance-form" onSubmit={(e) => void submitProfile(e)}>
-              <h3>Parish member profile (የምዕመናን መመዝገብ) — {personName(item.personId)}</h3>
               <label className="governance-field">
                 <span>Christian name (ስመ ክርስትና)</span>
                 <input name="christianName" defaultValue={String(profile.christianName ?? '')} />
@@ -620,13 +734,12 @@ export function ParishRegistryWorkspace({ accessToken, permissions }: Props) {
                 {canEdit && <button className="governance-primary" disabled={busy}>Save profile</button>}
                 <button className="governance-action" type="button" onClick={() => setMode(null)}>Close</button>
               </div>
-            </form>
+            </form></RegistryFloatingForm>
           )}
 
           {sectionId === 'households' && (mode === 'new' || mode === 'edit') && (
-            <RegistryFloatingForm section={selected.label} mode={mode === 'edit' ? 'edit' : 'new'} busy={busy} error={error} onClose={() => setMode(null)}>
+            <RegistryFloatingForm section={selected.label} mode={mode === 'edit' ? 'edit' : 'new'} size={mode === 'edit' ? 'medium' : 'form'} title={mode === 'edit' ? 'Edit household' : undefined} contextDescription={mode === 'edit' ? 'Update household details and its primary contact.' : undefined} navSections={mode === 'edit' ? ['Household details'] : undefined} busy={busy} error={error} onClose={() => setMode(null)}>
               <form key={`hh-${mode}-${item?.id ?? 'new'}`} className="governance-form" onSubmit={(e) => void submitHousehold(e)}>
-              <h3>{mode === 'new' ? 'Add household' : 'Edit household'}</h3>
               <label className="governance-field">
                 <span>Household number {mode === 'new' ? '(blank = auto)' : ''}</span>
                 <input name="householdNumber" defaultValue={String(item?.householdNumber ?? '')} required={mode === 'edit'} />
@@ -670,9 +783,13 @@ export function ParishRegistryWorkspace({ accessToken, permissions }: Props) {
           )}
 
           {sectionId === 'sacraments' && mode === 'new' && (
-            <RegistryFloatingForm section={selected.label} mode="new" busy={busy} error={error} onClose={() => setMode(null)}>
-              <form key={`sac-${item?.id ?? 'new'}`} className="governance-form" onSubmit={(e) => void submitSacrament(e)}>
-              <h3>{item?.correctsEntryId ? `Correction for ${String(item.entryNumber ?? item.correctsEntryId)}` : 'Add sacrament register entry'}</h3>
+            <RegistryFloatingForm section={selected.label} mode="new" title={item?.correctsEntryId ? `Correction for ${String(item.entryNumber ?? item.correctsEntryId)}` : undefined} busy={busy} error={error} onClose={() => setMode(null)}>
+              <form key={`sac-${item?.id ?? 'new'}`} className="governance-form sacrament-wizard" noValidate onSubmit={(e) => void submitSacrament(e)}>
+              <div className="sacrament-wizard-progress registry-span-full" aria-label={`Step ${sacramentStep + 1} of 3`}>
+                <div><span>Step {sacramentStep + 1} of 3</span><strong>{['Entry details', 'Sacrament details', 'Review & notes'][sacramentStep]}</strong></div>
+                <div className="sacrament-wizard-track"><span style={{ width: `${((sacramentStep + 1) / 3) * 100}%` }} /></div>
+              </div>
+              <div className="sacrament-wizard-step registry-span-full" hidden={sacramentStep !== 0}>
               <label className="governance-field">
                 <span>Entry number (blank = auto)</span>
                 <input name="entryNumber" />
@@ -704,6 +821,10 @@ export function ParishRegistryWorkspace({ accessToken, permissions }: Props) {
                   {households.map((h) => <option key={h.id} value={h.id}>{String(h.householdNumber)} — {String(h.name)}</option>)}
                 </select>
               </label>
+              <DualDateField name="eventDate" label="Event date" required />
+              </div>
+
+              <div className="sacrament-wizard-step registry-span-full" hidden={sacramentStep !== 1}>
               <label className="governance-field">
                 <span>Christian name (ስመ ክርስትና)</span>
                 <input name="christianName" defaultValue={String(item?.christianName ?? '')} />
@@ -735,8 +856,6 @@ export function ParishRegistryWorkspace({ accessToken, permissions }: Props) {
                 <span>Legacy serial (ተ.ቁ)</span>
                 <input name="legacySerialNumber" />
               </label>
-
-              <DualDateField name="eventDate" label="Event date" required />
 
               {sacramentType === 'Baptism' && (
                 <>
@@ -827,7 +946,9 @@ export function ParishRegistryWorkspace({ accessToken, permissions }: Props) {
                   <DualDateField name="burialDate" label="Burial date (የተቀበሩበት ቀን)" />
                 </>
               )}
+              </div>
 
+              <div className="sacrament-wizard-step registry-span-full" hidden={sacramentStep !== 2}>
               <label className="governance-field">
                 <span>Corrects entry ID (append-only)</span>
                 <input name="correctsEntryId" defaultValue={String(item?.correctsEntryId ?? '')} />
@@ -840,16 +961,28 @@ export function ParishRegistryWorkspace({ accessToken, permissions }: Props) {
                 <span>Notes</span>
                 <input name="notes" />
               </label>
+              </div>
               <div className="registry-actions-row registry-span-full">
-                <button className="governance-primary" disabled={busy}>Save</button>
-                <button className="governance-action" type="button" onClick={() => setMode(null)}>Cancel</button>
+                <button className="governance-action" type="button" onClick={() => sacramentStep > 0 ? (setError(''), setSacramentStep(sacramentStep - 1)) : setMode(null)}>{sacramentStep > 0 ? 'Back' : 'Cancel'}</button>
+                {sacramentStep < 2
+                  ? <button className="governance-primary" type="button" onClick={() => {
+                    if (sacramentStep === 0) {
+                      const form = document.querySelector<HTMLFormElement>('.sacrament-wizard');
+                      const data = form ? new FormData(form) : null;
+                      if (!String(data?.get('personId') ?? '').trim()) { setError('Select the person for this sacrament entry.'); return; }
+                      if (!readDualInput(data!, 'eventDate')) { setError('Enter either a Gregorian or Ethiopian event date.'); return; }
+                    }
+                    setError('');
+                    setSacramentStep(sacramentStep + 1);
+                  }}>Continue</button>
+                  : <button className="governance-primary" disabled={busy}>Save entry</button>}
               </div>
             </form></RegistryFloatingForm>
           )}
 
           {(mode === 'status' || mode === 'unit' || mode === 'householdMember') && item && (
+            <RegistryFloatingForm section={selected.label} mode="edit" size="compact" title={mode === 'status' ? 'Change member status' : mode === 'unit' ? 'Associate organization unit' : 'Add household member'} description={mode === 'status' ? 'Update the member’s parish status and effective date.' : mode === 'unit' ? 'Link this member to an organization unit.' : 'Add a person to this household.'} contextDescription={mode === 'status' ? 'Record a member’s current standing in the parish.' : mode === 'unit' ? 'Connect this member with a church organization unit.' : 'Choose the person and their relationship to the household.'} navSections={[mode === 'status' ? 'Status' : mode === 'unit' ? 'Unit assignment' : 'Member details']} busy={busy} error={error} onClose={() => setMode(null)}>
             <form key={`${mode}-${item.id}`} className="governance-form" onSubmit={(e) => void submitSimpleAction(e)}>
-              <h3>{mode === 'status' ? 'Change status' : mode === 'unit' ? 'Associate unit' : 'Add household member'}</h3>
               {mode === 'status' && (
                 <>
                   <label className="governance-field">
@@ -897,12 +1030,13 @@ export function ParishRegistryWorkspace({ accessToken, permissions }: Props) {
                 <button className="governance-primary" disabled={busy}>Save</button>
                 <button className="governance-action" type="button" onClick={() => setMode(null)}>Cancel</button>
               </div>
-            </form>
+            </form></RegistryFloatingForm>
           )}
 
           {mode === 'sacramentDetail' && item && (
+            <RegistryFloatingForm section={selected.label} mode="edit" size="medium" title="Sacrament details" description="Review this sacrament register entry and its related information." busy={busy} error={error} onClose={() => setMode(null)}>
             <div className="governance-form">
-              <h3>{String(item.entryNumber)} — {sacramentLabel(item.type)}</h3>
+              <p className="registry-detail-identity"><strong>{String(item.entryNumber)}</strong><span>{sacramentLabel(item.type)}</span></p>
               <p><strong>Person:</strong> {personName(item.personId)}</p>
               <p><strong>Event date:</strong> {formatDualDate(item.eventDate, item.eventDateDual)}</p>
               <p><strong>Christian name:</strong> {String(item.christianName ?? '—')}</p>
@@ -946,31 +1080,32 @@ export function ParishRegistryWorkspace({ accessToken, permissions }: Props) {
                 )}
                 <button className="governance-action" type="button" onClick={() => setMode(null)}>Close</button>
               </div>
-            </div>
+            </div></RegistryFloatingForm>
           )}
 
           {mode === 'history' && item && (
+            <RegistryFloatingForm section="Members" mode="edit" size="compact" title="Membership history" description={`Status and unit history for ${personName(item.personId)}.`} contextDescription="A timeline of membership status and unit changes." navSections={["History"]} busy={busy} error={error} onClose={() => setMode(null)}>
             <div className="governance-form">
-              <h3>Membership history</h3>
-              <div className="registry-span-full">
+              <div className="registry-span-full registry-history-list">
                 {history.map((entry) => (
-                  <p key={entry.id}>
-                    {String(entry.kind)} · {String(entry.effectiveDate ?? entry.startDate)} ·{' '}
-                    {entry.kind === 'Status' ? enumLabel(entry.status, STATUS_LABELS) : unitName(entry.organizationUnitId)}
+                  <article key={entry.id}>
+                    <span className="registry-history-kind">{String(entry.kind)}</span>
+                    <strong>{entry.kind === 'Status' ? enumLabel(entry.status, STATUS_LABELS) : unitName(entry.organizationUnitId)}</strong>
+                    <time>{String(entry.effectiveDate ?? entry.startDate)}</time>
                     {entry.kind === 'Unit' && !entry.endDate && canEdit && (
-                      <> <button className="governance-action" disabled={busy} onClick={() => void endTerm(entry)}>End</button></>
+                      <button className="governance-action" disabled={busy} onClick={() => void endTerm(entry)}>End unit term</button>
                     )}
-                  </p>
+                  </article>
                 ))}
-                {!history.length && <p className="governance-muted">No history entries.</p>}
+                {!history.length && <p className="governance-muted">No history entries yet.</p>}
               </div>
               <button className="governance-action" onClick={() => setMode(null)}>Close</button>
-            </div>
+            </div></RegistryFloatingForm>
           )}
 
           {mode === 'householdList' && item && (
+            <RegistryFloatingForm section="Households" mode="edit" size="compact" title={`Household members (${history.length})`} description={`Members currently linked to ${String(item.name ?? item.householdNumber ?? 'this household')}.`} contextDescription="Review the people linked to this household." navSections={["Members"]} busy={busy} error={error} onClose={() => setMode(null)}>
             <div className="governance-form">
-              <h3>Household members ({history.length})</h3>
               <div className="registry-span-full">
                 {history.map((entry) => (
                   <p key={entry.id}>
@@ -983,7 +1118,7 @@ export function ParishRegistryWorkspace({ accessToken, permissions }: Props) {
                 {canCreate && <button className="governance-primary" onClick={() => open('householdMember', item)}>Add member</button>}
                 <button className="governance-action" onClick={() => setMode(null)}>Close</button>
               </div>
-            </div>
+            </div></RegistryFloatingForm>
           )}
 
           <div className="governance-table-wrap">
@@ -999,42 +1134,39 @@ export function ParishRegistryWorkspace({ accessToken, permissions }: Props) {
                   <tr key={row.id}>
                     {selected.columns.map((c) => <td key={c.key}>{displayCell(c.key, row)}</td>)}
                     <td>
-                      <div className="registry-actions-row">
-                        {canEdit && selected.id !== 'sacraments' && (
-                          <button className="governance-action" onClick={() => open('edit', row)}>Edit</button>
-                        )}
-                        {selected.id === 'memberships' && (
-                          <>
-                            <button className="governance-action" onClick={() => open('profile', row)}>Profile</button>
-                            <button className="governance-action" onClick={() => open('history', row)}>History</button>
-                            {canEdit && (
-                              <>
-                                <button className="governance-action" onClick={() => open('status', row)}>Status</button>
-                                <button className="governance-action" onClick={() => open('unit', row)}>Associate unit</button>
-                              </>
-                            )}
-                          </>
-                        )}
-                        {selected.id === 'households' && (
-                          <>
-                            {canCreate && <button className="governance-action" onClick={() => open('householdMember', row)}>Add member</button>}
-                            <button className="governance-action" onClick={() => open('householdList', row)}>Members</button>
-                          </>
-                        )}
-                        {selected.id === 'sacraments' && (
-                          <>
-                            <button className="governance-action" onClick={() => open('sacramentDetail', row)}>Details</button>
-                            {canCreate && (
-                              <button
-                                className="governance-action"
-                                onClick={() => open('new', { id: row.id, correctsEntryId: row.id, entryNumber: row.entryNumber, type: row.type, personId: row.personId, relatedPersonId: row.relatedPersonId, householdId: row.householdId })}
-                              >
-                                Correction
-                              </button>
-                            )}
-                          </>
-                        )}
-                      </div>
+                      <details className="registry-action-menu" onToggle={event => {
+                        const menu = event.currentTarget;
+                        if (!menu.open) return;
+                        const summary = menu.querySelector('summary');
+                        const panel = menu.querySelector<HTMLElement>('.registry-action-menu-panel');
+                        if (!summary || !panel) return;
+                        const rect = summary.getBoundingClientRect();
+                        const panelWidth = panel.offsetWidth;
+                        const panelHeight = panel.offsetHeight;
+                        panel.style.top = `${Math.max(8, Math.min(rect.bottom + 5, window.innerHeight - panelHeight - 8))}px`;
+                        panel.style.left = `${Math.max(8, Math.min(rect.right - panelWidth, window.innerWidth - panelWidth - 8))}px`;
+                      }}>
+                        <summary aria-label={`${selected.label} row actions`} title="Actions"><span aria-hidden="true">⋯</span></summary>
+                        <div className="registry-action-menu-panel" role="menu">
+                          {selected.id === 'memberships' && <>
+                            <button type="button" role="menuitem" onClick={event => { event.currentTarget.closest('details')?.removeAttribute('open'); open('profile', row); }}>Profile</button>
+                            {canEdit && <button type="button" role="menuitem" onClick={event => { event.currentTarget.closest('details')?.removeAttribute('open'); open('edit', row); }}>Edit</button>}
+                            <button type="button" role="menuitem" onClick={event => { event.currentTarget.closest('details')?.removeAttribute('open'); open('history', row); }}>History</button>
+                            {canEdit && <button type="button" role="menuitem" onClick={event => { event.currentTarget.closest('details')?.removeAttribute('open'); open('status', row); }}>Status</button>}
+                            {canEdit && <button type="button" role="menuitem" onClick={event => { event.currentTarget.closest('details')?.removeAttribute('open'); open('unit', row); }}>Associate unit</button>}
+                          </>}
+                          {selected.id === 'households' && <>
+                            <button type="button" role="menuitem" onClick={event => { event.currentTarget.closest('details')?.removeAttribute('open'); open('householdList', row); }}>Members</button>
+                            {canEdit && <button type="button" role="menuitem" onClick={event => { event.currentTarget.closest('details')?.removeAttribute('open'); open('edit', row); }}>Edit</button>}
+                            {canCreate && <button type="button" role="menuitem" onClick={event => { event.currentTarget.closest('details')?.removeAttribute('open'); open('householdMember', row); }}>Add member</button>}
+                          </>}
+                          {selected.id === 'sacraments' && <>
+                            <button type="button" role="menuitem" onClick={event => { event.currentTarget.closest('details')?.removeAttribute('open'); open('sacramentDetail', row); }}>Details</button>
+                            {canCreate && <button type="button" role="menuitem" onClick={event => { event.currentTarget.closest('details')?.removeAttribute('open'); open('new', { id: row.id, correctsEntryId: row.id, entryNumber: row.entryNumber, type: row.type, personId: row.personId, relatedPersonId: row.relatedPersonId, householdId: row.householdId }); }}>Correction</button>}
+                            <button type="button" role="menuitem" onClick={event => { event.currentTarget.closest('details')?.removeAttribute('open'); const number = String(row.entryNumber ?? ''); if (navigator.clipboard?.writeText) void navigator.clipboard.writeText(number).then(() => setNotice('Sacrament entry number copied.')).catch(() => setError('Could not copy the entry number.')); }}>Copy number</button>
+                          </>}
+                        </div>
+                      </details>
                     </td>
                   </tr>
                 ))}
