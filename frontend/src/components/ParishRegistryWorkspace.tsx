@@ -7,6 +7,7 @@ import {
   type DualDateDto,
   type DualDateInput,
 } from '../api';
+import { RegistryFloatingForm } from './ui/RegistryFloatingForm';
 import { ParishRegistryImportPanel } from './ParishRegistryImportPanel';
 
 type Props = { accessToken: string; permissions: string[] };
@@ -71,6 +72,13 @@ const sections: { id: Section; label: string; page: string; columns: { key: stri
   },
 ];
 
+const registryNavigation = {
+  memberships: { description: 'Parish membership records', icon: <><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M16 5a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 5"/></> },
+  households: { description: 'Families and households', icon: <><path d="m3 10 9-7 9 7v10H5V10M9 20v-7h6v7"/></> },
+  sacraments: { description: 'Sacrament entries', icon: <><path d="M12 5c-3-2-6-2-9-1v15c3-1 6-1 9 1 3-2 6-2 9-1V4c-3-1-6-1-9 1zM12 5v15"/></> },
+  imports: { description: 'Upload registry records', icon: <><path d="M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5"/></> },
+};
+
 function enumLabel(value: unknown, labels: string[]): string {
   if (typeof value === 'string') return value;
   if (typeof value === 'number') return labels[value] ?? String(value);
@@ -120,15 +128,16 @@ function intOrNull(value: FormDataEntryValue | null): number | null {
   return Number.isNaN(n) ? null : n;
 }
 
-type DualDateFieldProps = { name: string; label: string; defaultValue?: string; required?: boolean };
+type DualDateFieldProps = { name: string; label: string; defaultValue?: string; required?: boolean; gregorianOnly?: boolean };
 
-function DualDateField({ name, label, defaultValue = '', required = false }: DualDateFieldProps) {
+function DualDateField({ name, label, defaultValue = '', required = false, gregorianOnly = false }: DualDateFieldProps) {
   return (
-    <div className="registry-dual-date registry-span-full">
+    <div className={'registry-dual-date registry-span-full' + (gregorianOnly ? ' registry-single-date' : '')}>
       <label className="governance-field">
-        <span>{label} (Gregorian)</span>
-        <input name={name} type="date" defaultValue={defaultValue} required={false} />
+        <span className="registry-date-label">{label}{gregorianOnly ? '' : ' (Gregorian)'}{name === 'endedDate' && <small className="registry-required-badge">Required if inactive</small>}</span>
+        <input name={name} type="date" defaultValue={defaultValue} required={gregorianOnly && required} />
       </label>
+      {!gregorianOnly && <>
       <label className="governance-field">
         <span>E.C. Year (ዓ.ም)</span>
         <input name={`${name}_ethYear`} type="number" min={1900} max={2200} placeholder="2018" />
@@ -141,7 +150,8 @@ function DualDateField({ name, label, defaultValue = '', required = false }: Dua
         <span>E.C. Day (1–30)</span>
         <input name={`${name}_ethDay`} type="number" min={1} max={30} placeholder="1" />
       </label>
-      {required && <span className="registry-hint">Enter either Gregorian or Ethiopian date.</span>}
+      </>}
+      {required && !gregorianOnly && <span className="registry-hint">Enter either Gregorian or Ethiopian date.</span>}
     </div>
   );
 }
@@ -449,18 +459,24 @@ export function ParishRegistryWorkspace({ accessToken, permissions }: Props) {
   const canEdit = selected.id !== 'imports' && permissions.includes(`${selected.page}:Edit`);
 
   return (
-    <div className="governance-workspace">
-      <div className="governance-heading">
-        <div>
-          <p className="workspace-eyebrow">Parish Registry</p>
-          <h2>{selected.label}</h2>
+    <div className="governance-workspace parish-registry-workspace">
+      <div className="governance-heading registry-header-card">
+        <div className="registry-header-title">
+          <span className="registry-header-icon" aria-hidden="true">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M12 5c-3-2-6-2-9-1v15c3-1 6-1 9 1 3-2 6-2 9-1V4c-3-1-6-1-9 1zM12 5v15" /></svg>
+          </span>
+          <div><p className="workspace-eyebrow">Parish Registry</p><h2>{selected.label}</h2></div>
         </div>
+        {canCreate && <button className="governance-primary registry-add-button" type="button" onClick={() => open('new')}>
+          <span aria-hidden="true">＋</span> Add record
+        </button>}
       </div>
 
-      <nav className="governance-tabs" aria-label="Parish Registry sections">
+      <nav className="governance-tabs registry-section-nav" aria-label="Parish Registry sections">
         {visible.map((s) => (
           <button
             key={s.id}
+            aria-current={s.id === selected.id ? 'page' : undefined}
             className={s.id === selected.id ? 'governance-tab is-active' : 'governance-tab'}
             onClick={() => {
               setSection(s.id);
@@ -470,12 +486,15 @@ export function ParishRegistryWorkspace({ accessToken, permissions }: Props) {
               setError('');
             }}
           >
-            {s.label}
+            <span className="registry-section-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">{registryNavigation[s.id].icon}</svg>
+            </span>
+            <span className="registry-section-text"><strong>{s.label}</strong><small>{registryNavigation[s.id].description}</small></span>
           </button>
         ))}
       </nav>
 
-      {error && <p className="governance-feedback is-error" role="alert">{error}</p>}
+      {error && mode !== 'new' && mode !== 'edit' && <p className="governance-feedback is-error" role="alert">{error}</p>}
       {notice && <p className="governance-feedback" role="status">{notice}</p>}
 
       {selected.id === 'imports' ? (
@@ -486,23 +505,14 @@ export function ParishRegistryWorkspace({ accessToken, permissions }: Props) {
         />
       ) : (
         <>
-          {canCreate && (
-            <div>
-              <button className="governance-primary" type="button" onClick={() => open('new')}>
-                Add record
-              </button>
-            </div>
-          )}
-
           {sectionId === 'memberships' && (mode === 'new' || mode === 'edit') && (
-            <form key={`mem-${mode}-${item?.id ?? 'new'}`} className="governance-form" onSubmit={(e) => void submitMembership(e)}>
-              <h3>{mode === 'new' ? 'Register parish member' : 'Edit membership'}</h3>
-              <label className="governance-field">
-                <span>Member number {mode === 'new' ? '(blank = auto)' : ''}</span>
-                <input name="memberNumber" defaultValue={String(item?.memberNumber ?? '')} required={mode === 'edit'} />
-              </label>
+            <RegistryFloatingForm section={selected.label} mode={mode === 'edit' ? 'edit' : 'new'} busy={busy} error={error} onClose={() => setMode(null)}>
+              <form key={`mem-${mode}-${item?.id ?? 'new'}`} className="governance-form" onSubmit={(e) => void submitMembership(e)}>
+              <div className="registry-form-section-heading" data-registry-section="0" tabIndex={-1}>
+                <h3>Member details</h3><p>Choose who the record belongs to and how it should appear in the registry.</p>
+              </div>
+              <div className="registry-membership-fields registry-span-full">
               {mode === 'new' && (
-                <>
                   <label className="governance-field">
                     <span>Person</span>
                     <select name="personId" required defaultValue="">
@@ -510,14 +520,12 @@ export function ParishRegistryWorkspace({ accessToken, permissions }: Props) {
                       {people.map((p) => <option key={p.id} value={p.id}>{String(p.fullName)}</option>)}
                     </select>
                   </label>
-                  <label className="governance-field">
-                    <span>Status</span>
-                    <select name="status" defaultValue="Active">
-                      {STATUS_LABELS.map((s) => <option key={s} value={s}>{s}</option>)}
-                    </select>
-                  </label>
-                </>
               )}
+              <label className="governance-field">
+                <span>Member number</span>
+                <input name="memberNumber" placeholder="Enter a member number" defaultValue={String(item?.memberNumber ?? '')} required={mode === 'edit'} />
+                {mode === 'new' && <small className="registry-field-hint">Leave blank to generate a number automatically.</small>}
+              </label>
               <label className="governance-field">
                 <span>Household</span>
                 <select name="householdId" defaultValue={String(item?.householdId ?? '')}>
@@ -526,20 +534,30 @@ export function ParishRegistryWorkspace({ accessToken, permissions }: Props) {
                 </select>
               </label>
               <label className="governance-field">
-                <span>Notes</span>
-                <input name="notes" defaultValue={String(item?.notes ?? '')} />
+                <span>Status</span>
+                <select name="status" defaultValue={String(item?.status ?? 'Active')}>
+                  {STATUS_LABELS.map((s) => <option key={s} value={s}>{s}</option>)}
+                </select>
               </label>
+              </div>
               {mode === 'new' && (
                 <>
-                  <DualDateField name="joinedDate" label="Joined date" required />
-                  <DualDateField name="endedDate" label="Ended date (required if inactive)" />
+                  <div className="registry-membership-dates registry-span-full">
+                    <div className="registry-date-heading" data-registry-section="1" tabIndex={-1}><strong>Membership dates</strong><p>Record when the membership began or ended.</p></div>
+                    <DualDateField name="joinedDate" label="Joined date" required gregorianOnly />
+                    <DualDateField name="endedDate" label="Ended date" gregorianOnly />
+                  </div>
                 </>
               )}
+              <label className="governance-field registry-span-full" data-registry-section="2" tabIndex={-1}>
+                <span>Notes</span>
+                <textarea className="registry-textarea" name="notes" placeholder="Add relevant membership notes" defaultValue={String(item?.notes ?? '')} />
+              </label>
               <div className="registry-actions-row registry-span-full">
-                <button className="governance-primary" disabled={busy}>Save</button>
                 <button className="governance-action" type="button" onClick={() => setMode(null)}>Cancel</button>
+                <button className="governance-primary" disabled={busy}>{mode === 'new' ? 'Save member' : 'Save changes'}</button>
               </div>
-            </form>
+            </form></RegistryFloatingForm>
           )}
 
           {mode === 'profile' && item && profile && (
@@ -606,7 +624,8 @@ export function ParishRegistryWorkspace({ accessToken, permissions }: Props) {
           )}
 
           {sectionId === 'households' && (mode === 'new' || mode === 'edit') && (
-            <form key={`hh-${mode}-${item?.id ?? 'new'}`} className="governance-form" onSubmit={(e) => void submitHousehold(e)}>
+            <RegistryFloatingForm section={selected.label} mode={mode === 'edit' ? 'edit' : 'new'} busy={busy} error={error} onClose={() => setMode(null)}>
+              <form key={`hh-${mode}-${item?.id ?? 'new'}`} className="governance-form" onSubmit={(e) => void submitHousehold(e)}>
               <h3>{mode === 'new' ? 'Add household' : 'Edit household'}</h3>
               <label className="governance-field">
                 <span>Household number {mode === 'new' ? '(blank = auto)' : ''}</span>
@@ -647,11 +666,12 @@ export function ParishRegistryWorkspace({ accessToken, permissions }: Props) {
                 <button className="governance-primary" disabled={busy}>Save</button>
                 <button className="governance-action" type="button" onClick={() => setMode(null)}>Cancel</button>
               </div>
-            </form>
+            </form></RegistryFloatingForm>
           )}
 
           {sectionId === 'sacraments' && mode === 'new' && (
-            <form key={`sac-${item?.id ?? 'new'}`} className="governance-form" onSubmit={(e) => void submitSacrament(e)}>
+            <RegistryFloatingForm section={selected.label} mode="new" busy={busy} error={error} onClose={() => setMode(null)}>
+              <form key={`sac-${item?.id ?? 'new'}`} className="governance-form" onSubmit={(e) => void submitSacrament(e)}>
               <h3>{item?.correctsEntryId ? `Correction for ${String(item.entryNumber ?? item.correctsEntryId)}` : 'Add sacrament register entry'}</h3>
               <label className="governance-field">
                 <span>Entry number (blank = auto)</span>
@@ -824,7 +844,7 @@ export function ParishRegistryWorkspace({ accessToken, permissions }: Props) {
                 <button className="governance-primary" disabled={busy}>Save</button>
                 <button className="governance-action" type="button" onClick={() => setMode(null)}>Cancel</button>
               </div>
-            </form>
+            </form></RegistryFloatingForm>
           )}
 
           {(mode === 'status' || mode === 'unit' || mode === 'householdMember') && item && (
