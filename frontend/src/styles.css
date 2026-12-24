@@ -378,6 +378,19 @@ button:focus-visible, input:focus-visible {
   .workspace-sidebar .workspace-module { min-height: 44px; }
 }
 .governance-empty { padding: 24px !important; color: #687176; text-align: center; }
+.role-matrix { display: grid; gap: 14px; grid-column: 1 / -1; }
+.role-matrix-group { display: grid; gap: 12px; padding: 16px; border: 1px solid #e1ded5; border-radius: 14px; background: #fff; }
+.role-matrix-group h4 { margin: 0; font-size: 15px; }
+.role-page { display: grid; gap: 8px; padding-top: 10px; border-top: 1px solid #efede7; }
+.role-page:first-of-type { padding-top: 0; border-top: 0; }
+.role-page-title { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.role-page-title code { color: #806124; font-size: 12px; }
+.role-actions { display: flex; flex-wrap: wrap; gap: 8px 16px; }
+.role-scope-list { display: grid; gap: 6px; max-height: 320px; overflow: auto; padding: 4px; border: 1px solid #e1ded5; border-radius: 10px; }
+.role-scope-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.role-scope-row .governance-checkbox { min-height: 28px; }
+.role-summary { display: flex; flex-wrap: wrap; gap: 6px; }
+.role-chip { padding: 3px 10px; border-radius: 9999px; background: #f0eee7; color: #493a1e; font-size: 12px; font-weight: 600; }
 @media (max-width: 767px) {
   .workspace-header { align-items: flex-start; padding: 14px 18px; }
   .workspace-header-actions { flex-wrap: wrap; justify-content: flex-end; gap: 8px; }

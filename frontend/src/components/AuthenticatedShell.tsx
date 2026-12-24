@@ -11,6 +11,7 @@ import { moduleFromHash, moduleLink } from '../lib/moduleLinks';
 import { ParishRegistryWorkspace } from './ParishRegistryWorkspace';
 import { PeopleWorkspace } from './PeopleWorkspace';
 import { PlatformWorkspace } from './PlatformWorkspace';
+import { RoleAccessWorkspace } from './RoleAccessWorkspace';
 import { WorkflowWorkspace } from './WorkflowWorkspace';
 import { WorkforceWorkspace } from './WorkforceWorkspace';
 import { UserManagementWorkspace } from './UserManagementWorkspace';
@@ -214,6 +215,7 @@ export function AuthenticatedShell({ session, onSignOut }: Props) {
             ) : selected.code === 'identity' ? (
               <>
                 <UserManagementWorkspace accessToken={session.accessToken} permissions={currentUser?.permissions ?? []} />
+                <RoleAccessWorkspace accessToken={session.accessToken} permissions={currentUser?.permissions ?? []} />
                 <PeopleWorkspace accessToken={session.accessToken} permissions={currentUser?.permissions ?? []} />
               </>
             ) : selected.code === 'platform' ? (

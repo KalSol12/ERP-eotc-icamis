@@ -16,7 +16,61 @@ export type CurrentUser = {
   enabledModules: string[];
 };
 
-async function request(path: string, init: RequestInit = {}, accessToken?: string): Promise<Response> {
+/**
+ * The session the browser is currently using. It lives here so the request helper can renew an
+ * expired access token and retry, without every caller having to know about the refresh token.
+ */
+type SessionListener = (session: AuthResult | null) => void;
+
+let activeSession: AuthResult | null = null;
+let sessionListener: SessionListener | null = null;
+let refreshInFlight: Promise<AuthResult | null> | null = null;
+
+/** Records the session used by the request helper (called on sign-in and sign-out). */
+export function setActiveSession(session: AuthResult | null): void {
+  activeSession = session;
+}
+
+/** Lets the application react when a silent refresh replaces or clears the session. */
+export function subscribeSession(listener: SessionListener): void {
+  sessionListener = listener;
+}
+
+/**
+ * Exchanges the refresh token for a new access token. Concurrent 401s share one refresh so the
+ * rotation happens once; a failed refresh clears the session and returns null.
+ */
+function refreshSession(): Promise<AuthResult | null> {
+  if (refreshInFlight) return refreshInFlight;
+  const refreshToken = activeSession?.refreshToken;
+  if (!refreshToken) return Promise.resolve(null);
+
+  refreshInFlight = (async () => {
+    try {
+      const response = await fetch('/api/auth/refresh', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refreshToken }),
+      });
+      if (!response.ok) {
+        activeSession = null;
+        sessionListener?.(null);
+        return null;
+      }
+      const next = await response.json() as AuthResult;
+      activeSession = next;
+      sessionListener?.(next);
+      return next;
+    } catch {
+      return null;
+    } finally {
+      refreshInFlight = null;
+    }
+  })();
+  return refreshInFlight;
+}
+
+async function send(path: string, init: RequestInit, accessToken?: string): Promise<Response> {
   const headers = new Headers(init.headers);
   if (init.body && !(init.body instanceof FormData) && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
@@ -26,7 +80,22 @@ async function request(path: string, init: RequestInit = {}, accessToken?: strin
   }
 
   const url = path.startsWith('/api/') ? path : `/api${path}`;
-  const response = await fetch(url, { ...init, headers });
+  return fetch(url, { ...init, headers });
+}
+
+async function request(path: string, init: RequestInit = {}, accessToken?: string): Promise<Response> {
+  let response = await send(path, init, accessToken);
+
+  // An expired access token is renewed once and the request retried, so a session that outlives the
+  // short access-token lifetime does not fail mid-task (Blueprint: permissions are resolved per
+  // request, so a fresh token is all that is needed).
+  if (response.status === 401 && activeSession) {
+    const refreshed = await refreshSession();
+    if (refreshed) {
+      response = await send(path, init, refreshed.accessToken);
+    }
+  }
+
   if (!response.ok) {
     if (response.status >= 500) {
       throw new Error('The server could not complete the request. Please try again later.');
