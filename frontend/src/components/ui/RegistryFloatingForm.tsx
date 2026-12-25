@@ -11,9 +11,11 @@ const formTitles: Record<string, [string, string]> = {
   'Sacrament register': ['Add sacrament register entry', 'Edit sacrament record'],
 };
 
-export function RegistryFloatingForm({ children, onClose, busy, error, section, mode = 'new', size = 'form', title, description, contextDescription, navSections }: {
+export function RegistryFloatingForm({ children, onClose, busy, error, section, mode = 'new', size = 'form', title, description, contextDescription, navSections, activeSection, onSectionSelect, brand = 'Parish Registry' }: {
   children: ReactNode; onClose: () => void; busy: boolean; error: string; section: string; mode?: 'new' | 'edit';
   size?: 'form' | 'medium' | 'compact'; title?: string; description?: string; contextDescription?: string; navSections?: string[];
+  activeSection?: number; onSectionSelect?: (index: number) => void;
+  brand?: string;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -24,7 +26,7 @@ export function RegistryFloatingForm({ children, onClose, busy, error, section, 
   }, []);
   const sections = navSections ?? (section === 'Members' && mode === 'new'
     ? ['Member details', 'Membership dates'] : ['Record details']);
-  return <dialog ref={dialog} className="registry-floating-form" data-mode={mode} data-size={size} aria-label={title ?? section + ' record form'}
+  return <dialog ref={dialog} className="registry-floating-form" data-mode={mode} data-size={size} data-workspace={brand !== 'Parish Registry'} aria-label={title ?? section + ' record form'}
     onClick={event => { if (event.target === event.currentTarget && !busy) onClose(); }}
     onKeyDownCapture={event => {
       if (event.key === 'Escape') {
@@ -47,13 +49,14 @@ export function RegistryFloatingForm({ children, onClose, busy, error, section, 
       </svg>
       <div className="registry-dialog-brand">
         <span className="registry-dialog-brand-icon" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M12 5c-3-2-6-2-9-1v15c3-1 6-1 9 1 3-2 6-2 9-1V4c-3-1-6-1-9 1zM12 5v15"/></svg></span>
-        <strong>Parish Registry</strong>
+        <strong>{brand}</strong>
       </div>
       <p>{contextDescription ?? sectionDescriptions[section] ?? 'Review the details before saving the record.'}</p>
       <div className="registry-dialog-context-rule" />
       <div className="registry-dialog-nav-label">In this form</div>
       <nav className="registry-dialog-nav" aria-label="Form sections">
-        {sections.map((label, index) => <button key={label} type="button" onClick={() => {
+        {sections.map((label, index) => <button key={label} type="button" aria-current={activeSection === index ? 'step' : undefined} onClick={() => {
+          if (onSectionSelect) { onSectionSelect(index); return; }
           const target = dialog.current?.querySelector<HTMLElement>(`[data-registry-section="${index}"]`)
             ?? (index === 0 ? dialog.current?.querySelector<HTMLElement>('.governance-form > .governance-field, .governance-form > .sacrament-wizard-step:not([hidden]), .governance-form > .registry-history-list, .governance-form > p') : null);
           if (target) { target.tabIndex = -1; target.scrollIntoView({ block: 'start' }); target.focus({ preventScroll: true }); }
