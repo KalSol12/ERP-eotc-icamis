@@ -1,3 +1,4 @@
+import { WorkspaceFormDialog } from './ui/WorkspaceFormDialog';
 import { useEffect, useState, type FormEvent } from 'react';
 import { getBusinessData, getFinanceData, saveFinanceData } from '../api';
 
@@ -394,7 +395,7 @@ export function FinanceWorkspace({ accessToken, permissions }: Props) {
           )}
 
           {showForm && (
-            <form className="governance-form" onSubmit={(e) => void submit(e)}>
+            <WorkspaceFormDialog title={`Add ${selected.label}`} section={selected.label} brand="Finance" busy={busy} error={error} onClose={() => setShowForm(false)}><form className="governance-form" onSubmit={(e) => void submit(e)}>
               <h3>New {selected.label}</h3>
 
               {selected.id === 'accounts' && (
@@ -515,7 +516,7 @@ export function FinanceWorkspace({ accessToken, permissions }: Props) {
                 <button className="governance-primary" disabled={busy}>Save</button>
                 <button className="governance-action" type="button" onClick={() => setShowForm(false)}>Cancel</button>
               </div>
-            </form>
+            </form></WorkspaceFormDialog>
           )}
 
           <div className="governance-table-wrap">
