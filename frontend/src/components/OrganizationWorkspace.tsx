@@ -1,3 +1,4 @@
+import { RecordTable } from './ui/RecordTable';
 import { WorkspaceFormPanel } from './ui/WorkspaceFormDialog';
 import { useEffect, useState, type FormEvent } from 'react';
 import { createOrganizationUnit, getOrganizationData, setOrganizationActive, updateOrganizationUnit } from '../api';
@@ -216,9 +217,9 @@ export function OrganizationWorkspace({ accessToken, permissions }: Props) {
           {editing && <button type="button" className="governance-action" onClick={() => setEditing(null)}>Cancel</button>}
         </form></WorkspaceFormPanel>
       )}
-      <div className="governance-table-wrap">
+      <>
         {loading ? <p role="status">Loading…</p> : (
-          <table className="governance-table">
+          <RecordTable key={selected.id} sortable={selected.id !== 'units'}><table className="governance-table">
             <thead><tr>{selected.columns.map((column) => <th key={column}>{labels[column] ?? column}</th>)}
               {canChangeStatus && <th>Actions</th>}
             </tr></thead>
@@ -243,9 +244,9 @@ export function OrganizationWorkspace({ accessToken, permissions }: Props) {
               ))}
               {!rows.length && <tr><td className="governance-empty" colSpan={selected.columns.length}>No records found.</td></tr>}
             </tbody>
-          </table>
+          </table></RecordTable>
         )}
-      </div>
+      </>
       </>}
     </div>
   );
