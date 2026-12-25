@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { WorkspaceFormDialog, WorkspaceFormPanel } from './ui/WorkspaceFormDialog';
 import { getBusinessData, saveBusinessData, updatePersonProfile } from '../api';
 
 type Person = { id: string; code: string; fullName: string; fullNameAm?: string; phone?: string; email?: string; isActive: boolean };
@@ -56,7 +57,7 @@ export function PeopleWorkspace({ accessToken, permissions }: { accessToken: str
     <div className="governance-heading"><div><p className="workspace-eyebrow">Identity</p><h2>People</h2></div></div>
     {error && <p role="alert" className="governance-feedback is-error">{error}</p>}
     {notice && <p role="status" className="governance-feedback">{notice}</p>}
-    {!editing && permissions.includes('identity.people:Create') && <form className="governance-form" onSubmit={(e) => void create(e)}>
+    {!editing && permissions.includes('identity.people:Create') && <WorkspaceFormPanel title="Register a person" section="People" brand="People" editing={false} onClose={() => setError('')} saved={revision} busy={busy} error={error}><form className="governance-form" onSubmit={(e) => void create(e)}>
       <h3>Register a person</h3>
       {([['code', 'Code', true], ['firstName', 'First name', true], ['fatherName', 'Father name', false],
         ['grandfatherName', 'Grandfather name', false], ['fullName', 'Full name', true], ['phone', 'Phone', false],
@@ -64,8 +65,8 @@ export function PeopleWorkspace({ accessToken, permissions }: { accessToken: str
         <span>{label}</span><input name={name} required={required} type={name === 'email' ? 'email' : 'text'} />
       </label>)}
       <button className="governance-primary" disabled={busy}>Save person</button>
-    </form>}
-    {editing && <form key={editing.id} className="governance-form" onSubmit={(e) => void saveProfile(e)}>
+    </form></WorkspaceFormPanel>}
+    {editing && <WorkspaceFormDialog title={'Edit person profile · ' + editing.code} section="People" brand="People" busy={busy} error={error} onClose={() => { setEditing(null); setError(''); }}><form key={editing.id} className="governance-form" onSubmit={(e) => void saveProfile(e)}>
       <h3>Edit person profile · {editing.code}</h3>
       {([
         ['fullName', 'Full name', editing.fullName, 400, true],
@@ -79,7 +80,7 @@ export function PeopleWorkspace({ accessToken, permissions }: { accessToken: str
       <button className="governance-primary" disabled={busy}>Save changes</button>
       <button type="button" className="governance-action" disabled={busy}
         onClick={() => { setEditing(null); setError(''); }}>Cancel</button>
-    </form>}
+    </form></WorkspaceFormDialog>}
     {loading && <p role="status">Loading people…</p>}
     {!loading && !error && !people.length && <p>No people registered.</p>}
     <div className="governance-table-wrap"><table className="governance-table">
