@@ -1,3 +1,4 @@
+import { RecordTable } from './ui/RecordTable';
 import { WorkspaceFormDialog } from './ui/WorkspaceFormDialog';
 import { useEffect, useState, type FormEvent } from 'react';
 import { getBusinessData, getFinanceData, saveFinanceData } from '../api';
@@ -519,8 +520,7 @@ export function FinanceWorkspace({ accessToken, permissions }: Props) {
             </form></WorkspaceFormDialog>
           )}
 
-          <div className="governance-table-wrap">
-            <table className="governance-table">
+          <RecordTable key={selected.id}><table className="governance-table">
               <thead>
                 <tr>
                   {selected.columns.map((c) => <th key={c.key}>{c.label}</th>)}
@@ -598,8 +598,7 @@ export function FinanceWorkspace({ accessToken, permissions }: Props) {
                   </tr>
                 )}
               </tbody>
-            </table>
-          </div>
+            </table></RecordTable>
         </>
       )}
     </div>
