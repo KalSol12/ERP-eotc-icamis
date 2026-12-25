@@ -1,3 +1,4 @@
+import { WorkspaceFormDialog } from './ui/WorkspaceFormDialog';
 import { useEffect, useState, type FormEvent } from 'react';
 import { getOrganizationData, saveBusinessData } from '../api';
 
@@ -73,7 +74,7 @@ export function OrganizationCatalogue({ kind, accessToken, permissions }: Props)
     {error && <p role="alert" className="governance-feedback is-error">{error}</p>}
     {notice && <p role="status" className="governance-feedback">{notice}</p>}
     {canCreate && <button className="governance-primary" onClick={() => setEditing('new')}>Add {singular[kind]}</button>}
-    {editing && <form key={current?.id ?? 'new'} className="governance-form" onSubmit={(e) => void save(e)}>
+    {editing && <WorkspaceFormDialog title={`${current ? "Edit" : "Add"} ${singular[kind]}`} section={singular[kind]} brand="Organization" busy={busy} error={error} onClose={() => setEditing(null)}><form key={current?.id ?? 'new'} className="governance-form" onSubmit={(e) => void save(e)}>
       <h3>{current ? 'Edit' : 'Add'} {singular[kind]}</h3>
       {['code', 'name', 'nameAm'].map((key) => <label key={key} className="governance-field">
         <span>{key === 'nameAm' ? 'Name (Amharic)' : key === 'code' ? 'Code' : 'Name'}</span>
@@ -93,7 +94,7 @@ export function OrganizationCatalogue({ kind, accessToken, permissions }: Props)
       </>}
       <button className="governance-primary" disabled={busy}>Save</button>
       <button type="button" className="governance-action" onClick={() => setEditing(null)}>Cancel</button>
-    </form>}
+    </form></WorkspaceFormDialog>}
     <div className="governance-table-wrap"><table className="governance-table">
       <thead><tr><th>Code</th><th>Name</th><th>Active</th><th>Actions</th></tr></thead>
       <tbody>{rows.map((row) => <tr key={row.id}><td>{String(row.code ?? '')}</td><td>{String(row.name ?? '')}</td>
