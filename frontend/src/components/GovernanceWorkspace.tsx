@@ -1,3 +1,4 @@
+import { RecordTable } from './ui/RecordTable';
 import { WorkspaceFormPanel } from './ui/WorkspaceFormDialog';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
@@ -568,11 +569,11 @@ export function GovernanceWorkspace({ accessToken, permissions }: Props) {
         </form></WorkspaceFormPanel>
       )}
 
-      <div className="governance-table-wrap">
+      <>
         {loading ? (
           <p role="status">Loading…</p>
         ) : (
-          <table className="governance-table">
+          <RecordTable key={active}><table className="governance-table">
             <thead>
               <tr>
                 {(selected?.columns ?? []).map((column) => <th key={column}>{labels[column] ?? column}</th>)}
@@ -652,9 +653,9 @@ export function GovernanceWorkspace({ accessToken, permissions }: Props) {
                 <tr><td className="governance-empty" colSpan={(selected?.columns.length ?? 1) + actionColumnCount}>No records found.</td></tr>
               )}
             </tbody>
-          </table>
+          </table></RecordTable>
         )}
-      </div>
+      </>
     </div>
   );
 }
