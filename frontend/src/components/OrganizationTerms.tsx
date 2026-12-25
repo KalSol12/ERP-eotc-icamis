@@ -1,3 +1,4 @@
+import { RecordTable } from './ui/RecordTable';
 import { WorkspaceFormPanel } from './ui/WorkspaceFormDialog';
 import { useEffect, useState, type FormEvent } from 'react';
 import { addOrganizationTerm, endOrganizationTerm, getOrganizationData, getPeople } from '../api';
@@ -119,8 +120,8 @@ export function OrganizationTerms({ kind, accessToken, permissions }: Props) {
           <button className="governance-primary" disabled={busy}>Save</button>
         </form></WorkspaceFormPanel>
       )}
-      <div className="governance-table-wrap">
-        {loading ? <p role="status">Loading…</p> : <table className="governance-table">
+      <>
+        {loading ? <p role="status">Loading…</p> : <RecordTable key={kind}><table className="governance-table">
           <thead><tr><th>Person</th><th>{member ? 'Committee' : 'Position'}</th>
             <th>{member ? 'Role' : 'Unit'}</th><th>Start</th><th>End</th><th>Active</th>
             {!member && <th>Primary</th>}{permissions.includes(`${page}:Edit`) && <th>Action</th>}
@@ -142,8 +143,8 @@ export function OrganizationTerms({ kind, accessToken, permissions }: Props) {
           </tr>)}
           {!rows.length && <tr><td colSpan={8} className="governance-empty">No terms found.</td></tr>}
           </tbody>
-        </table>}
-      </div>
+        </table></RecordTable>}
+      </>
     </>
   );
 }
