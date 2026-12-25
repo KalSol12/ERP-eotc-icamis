@@ -41,7 +41,7 @@ export function ModuleNavItem({ code, label, selected, collapsed, onSelect }: {
       onBlur={close} onKeyDown={event => { if (event.key === 'Escape') close(); }}
       onClick={() => { close(); onSelect(); }}>
       <span className="workspace-module-icon"><ModuleIcon code={code}/></span>
-      {!collapsed && <><span className="workspace-module-label">{label}</span><span className="workspace-module-chevron" aria-hidden="true">›</span></>}
+      {!collapsed && <span className="workspace-module-label">{label}</span>}
     </button>
     {collapsed && visible && createPortal(
       <div id={id} role="tooltip" className="module-tooltip pointer-events-none fixed z-50 rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-900 shadow-md dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
