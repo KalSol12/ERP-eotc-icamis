@@ -1,0 +1,37 @@
+{
+  "hash": "e86f9944",
+  "configHash": "d48c0f68",
+  "lockfileHash": "9c6253fd",
+  "browserHash": "e8418bc0",
+  "optimized": {
+    "react/jsx-dev-runtime": {
+      "src": "../../node_modules/react/jsx-dev-runtime.js",
+      "file": "react_jsx-dev-runtime.js",
+      "fileHash": "18443362",
+      "needsInterop": true
+    },
+    "react": {
+      "src": "../../node_modules/react/index.js",
+      "file": "react.js",
+      "fileHash": "83c21f6c",
+      "needsInterop": true
+    },
+    "react-dom/client": {
+      "src": "../../node_modules/react-dom/client.js",
+      "file": "react-dom_client.js",
+      "fileHash": "3365ce2f",
+      "needsInterop": true
+    },
+    "@paper-design/shaders-react": {
+      "src": "../../node_modules/@paper-design/shaders-react/dist/index.js",
+      "file": "@paper-design_shaders-react.js",
+      "fileHash": "0cad34c9",
+      "needsInterop": false
+    }
+  },
+  "chunks": {
+    "chunk-P5L6FOQR": {
+      "file": "chunk-P5L6FOQR.js"
+    }
+  }
+}
