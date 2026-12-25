@@ -1,3 +1,4 @@
+import { RecordTable } from './ui/RecordTable';
 import { WorkspaceFormDialog } from './ui/WorkspaceFormDialog';
 import { useEffect, useState, type FormEvent } from 'react';
 import { getOrganizationData, saveBusinessData } from '../api';
@@ -95,7 +96,7 @@ export function OrganizationCatalogue({ kind, accessToken, permissions }: Props)
       <button className="governance-primary" disabled={busy}>Save</button>
       <button type="button" className="governance-action" onClick={() => setEditing(null)}>Cancel</button>
     </form></WorkspaceFormDialog>}
-    <div className="governance-table-wrap"><table className="governance-table">
+    <RecordTable key={kind}><table className="governance-table">
       <thead><tr><th>Code</th><th>Name</th><th>Active</th><th>Actions</th></tr></thead>
       <tbody>{rows.map((row) => <tr key={row.id}><td>{String(row.code ?? '')}</td><td>{String(row.name ?? '')}</td>
         <td>{row.isActive ? 'Yes' : 'No'}</td><td>{canEdit && <>
@@ -103,6 +104,6 @@ export function OrganizationCatalogue({ kind, accessToken, permissions }: Props)
           <button className="governance-action" disabled={busy} onClick={() => void status(row)}>{row.isActive ? 'Deactivate' : 'Reactivate'}</button>
         </>}</td></tr>)}
         {!rows.length && <tr><td className="governance-empty" colSpan={4}>No records found.</td></tr>}
-      </tbody></table></div>
+      </tbody></table></RecordTable>
   </>;
 }
