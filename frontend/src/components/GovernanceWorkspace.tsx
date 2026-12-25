@@ -1,3 +1,4 @@
+import { WorkspaceFormPanel } from './ui/WorkspaceFormDialog';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   archiveGovernanceItem,
@@ -414,7 +415,7 @@ export function GovernanceWorkspace({ accessToken, permissions }: Props) {
       )}
 
       {(canCreate || editingItem !== null) && (
-        <form key={editingItem?.id ?? `${active}-new`} className="governance-form" onSubmit={(event) => void submit(event)}>
+        <WorkspaceFormPanel title={active === "decisions" ? "Record a decision" : `Add ${createLabels[active as Exclude<SectionId, "councils">]}`} section={selected?.label ?? "Governance"} brand="Governance" busy={saving} error={error ?? ""} editing={Boolean(editingItem)} saved={notice} onClose={() => setEditingItem(null)}><form key={editingItem?.id ?? `${active}-new`} className="governance-form" onSubmit={(event) => void submit(event)}>
           <h3>
             {editingItem ? `Edit ${createLabels[active as Exclude<SectionId, 'councils'>]}`
               : active === 'decisions' ? 'Record a decision'
@@ -564,7 +565,7 @@ export function GovernanceWorkspace({ accessToken, permissions }: Props) {
               Cancel
             </button>
           )}
-        </form>
+        </form></WorkspaceFormPanel>
       )}
 
       <div className="governance-table-wrap">
