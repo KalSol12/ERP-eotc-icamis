@@ -1,3 +1,4 @@
+import { RecordTable } from './ui/RecordTable';
 import { useEffect, useState, type FormEvent } from 'react';
 import { WorkspaceFormDialog, WorkspaceFormPanel } from './ui/WorkspaceFormDialog';
 import { getBusinessData, saveBusinessData, updatePersonProfile } from '../api';
@@ -83,13 +84,13 @@ export function PeopleWorkspace({ accessToken, permissions }: { accessToken: str
     </form></WorkspaceFormDialog>}
     {loading && <p role="status">Loading people…</p>}
     {!loading && !error && !people.length && <p>No people registered.</p>}
-    <div className="governance-table-wrap"><table className="governance-table">
+    <RecordTable><table className="governance-table">
       <thead><tr><th>Code</th><th>Name</th><th>Phone</th><th>Email</th><th>Active</th><th>Actions</th></tr></thead>
       <tbody>{people.map((p) => <tr key={p.id}><td>{p.code}</td><td>{p.fullName}</td><td>{p.phone ?? '—'}</td>
         <td>{p.email ?? '—'}</td><td>{p.isActive ? 'Yes' : 'No'}</td><td>
           {permissions.includes('identity.people:Edit') && <button type="button" className="governance-action" disabled={busy}
             onClick={() => { setEditing(p); setError(''); setNotice(''); }}>Edit</button>}
         </td></tr>)}</tbody>
-    </table></div>
+    </table></RecordTable>
   </div>;
 }
