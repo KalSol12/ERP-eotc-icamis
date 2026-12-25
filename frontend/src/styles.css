@@ -356,12 +356,10 @@ button:focus-visible, input:focus-visible {
 .workspace-module { display: flex; align-items: center; gap: 11px; min-height: 46px; padding: 6px 10px; border: 1px solid transparent; border-radius: 12px; color: #ded7c8; font-size: 14px; line-height: 1.35; }
 .workspace-module-icon { width: 32px; height: 32px; flex-shrink: 0; display: grid; place-items: center; color: #b9aa8c; border-radius: 9px; }
 .workspace-module-label { flex: 1; }
-.workspace-module-chevron { color: #d7b978; font-size: 20px; opacity: 0; }
 .workspace-module:hover { background: #373126; color: #fffaf0; }
 .workspace-module:hover .workspace-module-icon { color: #e5c77c; }
 .workspace-module.is-selected { background: #403522; color: #f4d995; border-color: #645033; box-shadow: inset 3px 0 #d4aa5e; font-weight: 600; }
 .workspace-module.is-selected .workspace-module-icon { background: #514127; color: #f4d995; }
-.workspace-module.is-selected .workspace-module-chevron { opacity: 1; }
 .workspace-module:focus-visible, .sidebar-mobile-toggle:focus-visible { outline: 3px solid #e5c77c; outline-offset: 2px; }
 .workspace-sidebar-footer { display: flex; align-items: center; gap: 9px; margin: 18px 8px 0; padding-top: 14px; border-top: 1px solid #484033; color: #bfb19a; font-size: 12px; }
 .sidebar-footer-line { width: 16px; height: 2px; border-radius: 2px; background: #b58f4c; }
@@ -1411,6 +1409,10 @@ button:focus-visible, input:focus-visible {
 .sacrament-wizard-track span { display: block; height: 100%; border-radius: inherit; background: #214e3d; transition: width 180ms ease; }
 .sacrament-wizard-step { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; gap: 14px 16px; }
 .sacrament-wizard-step[hidden] { display: none; }
+.registry-dialog-nav button[aria-current="step"] { color: #fffefa; background: #285344; }
+.registry-dialog-nav button[aria-current="step"] span { background: #3a6955; color: #f3e4b7; }
+.registry-dual-date.registry-single-date { display: block; padding: 0; border: 0; background: transparent; }
+.sacrament-wizard-step > .registry-single-date { grid-column: auto; min-width: 0; }
 @media (max-width: 760px) {
   .sacrament-wizard-step { grid-template-columns: 1fr; gap: 12px; }
   .sacrament-wizard-progress > div:first-child { align-items: flex-start; flex-direction: column; gap: 3px; }
@@ -1537,3 +1539,108 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .registry-action-menu-panel { position: fixed; z-index: 10010; display: grid; min-width: 176px; padding: 5px; border: 1px solid #d8e1d5; border-radius: 10px; background: #fffefa; box-shadow: 0 8px 24px rgb(25 50 38 / .16); }
 .registry-action-menu-panel button { min-height: 34px; padding: 0 9px; border: 0; border-radius: 7px; background: transparent; color: #26372f; font-size: 12px; text-align: left; }
 .registry-action-menu-panel button:hover, .registry-action-menu-panel button:focus-visible { background: #edf3ee; color: #183d32; }
+
+.sidebar-module-group { display: grid; gap: 4px; min-width: 0; }
+.sidebar-module-group + .sidebar-module-group { margin-top: 12px; }
+.sidebar-module-group-label {
+  padding: 3px 10px 5px;
+  color: #b6cbbd;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: .11em;
+  line-height: 1.4;
+  text-transform: uppercase;
+}
+.workspace-layout.is-sidebar-collapsed .sidebar-module-group + .sidebar-module-group {
+  margin-top: 7px;
+  padding-top: 8px;
+  border-top: 1px solid #456458;
+}
+.workspace-layout.is-sidebar-collapsed .sidebar-module-group-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+@media (max-width: 767px) {
+  .workspace-layout.is-sidebar-collapsed .sidebar-module-group + .sidebar-module-group {
+    padding-top: 0;
+    border-top: 0;
+    margin-top: 12px;
+  }
+  .workspace-layout.is-sidebar-collapsed .sidebar-module-group-label {
+    position: static;
+    width: auto;
+    height: auto;
+    padding: 3px 10px 5px;
+    overflow: visible;
+    clip-path: none;
+    white-space: normal;
+  }
+}
+
+/* Shared workspace presentation */
+.governance-workspace:not(.parish-registry-workspace) > .governance-heading {
+  align-items: center;
+  padding: 20px 22px;
+  border: 1px solid #d4ded5;
+  border-radius: 16px;
+  background: #fffefa;
+  box-shadow: 0 2px 5px rgb(25 50 38 / .05);
+}
+.governance-workspace:not(.parish-registry-workspace) > .governance-heading > div {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  column-gap: 14px;
+  align-items: center;
+}
+.governance-workspace:not(.parish-registry-workspace) > .governance-heading > div::before {
+  content: '';
+  grid-row: 1 / 3;
+  width: 44px;
+  height: 44px;
+  border: 1px solid #d5e1d7;
+  border-radius: 12px;
+  background: #edf3ee url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='22' viewBox='0 0 24 24' fill='none' stroke='%23183d32' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='4' y='4' width='16' height='16' rx='3'/%3E%3Cpath d='M8 9h8M8 13h8M8 17h5'/%3E%3C/svg%3E") center / 22px no-repeat;
+}
+.governance-workspace:not(.parish-registry-workspace) > .governance-heading > div > * { grid-column: 2; }
+.governance-workspace:not(.parish-registry-workspace) > .governance-heading h2 { font-size: clamp(22px, 2.4vw, 30px); }
+.governance-workspace:not(.parish-registry-workspace) > .governance-tabs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+  gap: 10px;
+  overflow: visible;
+  padding: 0;
+  border: 0;
+}
+.governance-workspace:not(.parish-registry-workspace) > .governance-tabs .governance-tab {
+  min-height: 52px;
+  padding: 10px 14px;
+  border: 1px solid #d4ded5;
+  border-radius: 12px;
+  background: #fffefa;
+  color: #34443a;
+  text-align: left;
+  font-size: 13px;
+}
+.governance-workspace:not(.parish-registry-workspace) > .governance-tabs .governance-tab:hover { background: #f0f4f0; border-color: #b8cfc0; }
+.governance-workspace:not(.parish-registry-workspace) > .governance-tabs .governance-tab.is-active { background: #eaf0ec; border-color: #4d7a62; color: #183d32; box-shadow: inset 0 0 0 1px #4d7a62; }
+.governance-workspace:not(.parish-registry-workspace) .governance-table-wrap { border-color: #d4ded5; border-radius: 12px; background: #fffefa; }
+.governance-workspace:not(.parish-registry-workspace) .governance-table th { background: #edf3ee; color: #42564a; }
+.governance-workspace:not(.parish-registry-workspace) .governance-table tbody tr:hover { background: #f3f7f3; }
+.governance-workspace:not(.parish-registry-workspace) .governance-table .governance-action { min-height: 32px; padding: 0 10px; border-color: #c8d7ce; color: #244d3b; font-size: 12px; }
+.registry-floating-form[data-workspace="true"] .governance-form { gap: 14px 16px; }
+@media (min-width: 761px) {
+  .registry-floating-form[data-workspace="true"] .registry-dialog-context { padding: 18px 24px 22px; gap: 12px; }
+  .registry-floating-form[data-workspace="true"] .registry-dialog-brand { gap: 14px; font-size: 22px; line-height: 1.2; }
+  .registry-floating-form[data-workspace="true"] .registry-dialog-brand-icon { width: 40px; height: 40px; }
+  .registry-floating-form[data-workspace="true"] .registry-dialog-context > p { margin-top: 4px; font-size: 12px; }
+  .registry-floating-form[data-workspace="true"] .registry-dialog-context-rule { margin: 8px 0 4px; }
+}
+@media (max-width: 600px) {
+  .governance-workspace:not(.parish-registry-workspace) > .governance-heading { align-items: stretch; flex-direction: column; padding: 16px; }
+  .governance-workspace:not(.parish-registry-workspace) > .governance-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
