@@ -38,6 +38,13 @@ const moduleLabels: Record<string, { label: string; permissionPrefix: string }> 
   operations: { label: 'Operations', permissionPrefix: 'operations.' },
 };
 
+const sidebarGroups = [
+  { en: 'Parish life', am: 'የአጥቢያ ሕይወት', codes: ['parishregistry', 'education', 'operations'] },
+  { en: 'People & organization', am: 'ሰዎች እና አደረጃጀት', codes: ['workforce', 'organization', 'governance'] },
+  { en: 'Finance & resources', am: 'ፋይናንስ እና ሀብት', codes: ['finance', 'procurement', 'inventory', 'assets'] },
+  { en: 'Administration', am: 'አስተዳደር', codes: ['workflow', 'identity', 'audit', 'platform'] },
+] as const;
+
 const shellCopy = {
   en: {
     loading: 'Loading your workspace…',
@@ -132,6 +139,12 @@ export function AuthenticatedShell({ session, onSignOut }: Props) {
       return canView ? [{ code, ...module }] : [];
     })
     : [];
+  const groupedModules = sidebarGroups.map(group => ({
+    ...group,
+    modules: group.codes.flatMap(code => accessibleModules.filter(module => module.code === code)),
+  })).filter(group => group.modules.length > 0);
+  const groupedCodes = new Set<string>(sidebarGroups.flatMap(group => [...group.codes]));
+  const otherModules = accessibleModules.filter(module => !groupedCodes.has(module.code));
   const selected = accessibleModules.find((module) => module.code === selectedModule);
 
   return (
@@ -195,9 +208,14 @@ export function AuthenticatedShell({ session, onSignOut }: Props) {
           )}
           {!loading && !loadError && accessibleModules.length === 0 && <p>{t.noModules}</p>}
           <nav id="workspace-module-nav" aria-label={t.modules}>
-            {accessibleModules.map(module => <ModuleNavItem key={module.code} code={module.code} label={module.label}
-              selected={selectedModule === module.code} collapsed={rail}
-              onSelect={() => { window.location.hash = moduleLink(module.code); setSidebarOpen(false); }} />)}
+            {[...groupedModules.map(group => ({ label: group[language], modules: group.modules })),
+              ...(otherModules.length ? [{ label: language === 'am' ? 'ሌሎች' : 'Other', modules: otherModules }] : [])
+            ].map(group => <div className="sidebar-module-group" role="group" aria-label={group.label} key={group.label}>
+              <div className="sidebar-module-group-label" aria-hidden="true">{group.label}</div>
+              {group.modules.map(module => <ModuleNavItem key={module.code} code={module.code} label={module.label}
+                selected={selectedModule === module.code} collapsed={rail}
+                onSelect={() => { window.location.hash = moduleLink(module.code); setSidebarOpen(false); }} />)}
+            </div>)}
           </nav>
           <div className="workspace-sidebar-footer"><span className="sidebar-footer-line" />{t.church}</div>
         </aside>
