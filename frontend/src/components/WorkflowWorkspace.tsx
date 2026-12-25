@@ -1,3 +1,4 @@
+import { RecordTable } from './ui/RecordTable';
 import { WorkspaceFormDialog } from './ui/WorkspaceFormDialog';
 import { useEffect, useState, type FormEvent } from 'react';
 import { getBusinessData, getOrganizationData, saveBusinessData } from '../api';
@@ -95,14 +96,14 @@ export function WorkflowWorkspace({ accessToken, permissions }: { accessToken: s
       <button className="governance-primary" disabled={busy}>Save</button>
       <button type="button" className="governance-action" onClick={() => setEditing(null)}>Cancel</button>
     </form></WorkspaceFormDialog>}
-    <div className="governance-table-wrap"><table className="governance-table">
+    <RecordTable><table className="governance-table">
       <thead><tr><th>Code</th><th>Name</th><th>Domain</th><th>Active</th><th>Actions</th></tr></thead>
       <tbody>{definitions.map((d) => <tr key={d.id}><td>{String(d.code)}</td><td>{String(d.name)}</td><td>{String(d.domain)}</td>
         <td>{d.isActive ? 'Yes' : 'No'}</td><td>
           {permissions.includes('workflow.definitions:Edit') && <button className="governance-action" onClick={() => setEditing(d)}>Edit</button>}
           {permissions.includes('workflow.stages:View') && <button className="governance-action" onClick={() => { setStageEditing(null); setSelected(d); }}>View stages</button>}
         </td></tr>)}</tbody>
-    </table></div>
+    </table></RecordTable>
     {selected && <div className="governance-form"><h3>Stages · {String(selected.name)}</h3>
       {stagesLoading && <p role="status">Loading stages…</p>}
       {!stagesLoading && stages.map((s) => <p key={s.id}>{String(s.sequence)} · {String(s.name)} {s.isFinal ? '· Final' : ''}
