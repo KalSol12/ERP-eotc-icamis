@@ -1,3 +1,4 @@
+import { RecordTable } from './ui/RecordTable';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -1110,8 +1111,7 @@ export function ParishRegistryWorkspace({ accessToken, permissions }: Props) {
             </div></RegistryFloatingForm>
           )}
 
-          <div className="governance-table-wrap">
-            <table className="governance-table">
+          <RecordTable key={selected.id}><table className="governance-table">
               <thead>
                 <tr>
                   {selected.columns.map((c) => <th key={c.key}>{c.label}</th>)}
@@ -1164,8 +1164,7 @@ export function ParishRegistryWorkspace({ accessToken, permissions }: Props) {
                   </tr>
                 )}
               </tbody>
-            </table>
-          </div>
+            </table></RecordTable>
         </>
       )}
     </div>
