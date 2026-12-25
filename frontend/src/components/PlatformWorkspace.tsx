@@ -1,3 +1,4 @@
+import { WorkspaceFormDialog } from './ui/WorkspaceFormDialog';
 import { useEffect, useState, type FormEvent } from 'react';
 import { getBusinessData, postBusinessResult, saveBusinessData } from '../api';
 
@@ -76,7 +77,7 @@ export function PlatformWorkspace({ accessToken, permissions }: { accessToken: s
     {notice && <p className="governance-feedback" role="status">{notice}</p>}
     {((selected === 'fiscal-periods' && permissions.includes('platform.fiscalperiods:Create')) || (selected === 'number-sequences' && canEdit)) &&
       <button className="governance-primary" onClick={() => setEditing('new')}>{selected === 'fiscal-periods' ? 'Add fiscal period' : 'Configure sequence'}</button>}
-    {editing && <form key={current?.id ?? 'new'} className="governance-form" onSubmit={(e) => void save(e)}>
+    {editing && <WorkspaceFormDialog title={current ? "Edit record" : selected === "fiscal-periods" ? "Add fiscal period" : "Configure number sequence"} section={labels[selected]} brand="Platform" busy={busy} error={error} onClose={() => setEditing(null)}><form key={current?.id ?? 'new'} className="governance-form" onSubmit={(e) => void save(e)}>
       <h3>{selected === 'fiscal-periods' ? 'Fiscal period' : 'Number sequence'}</h3>
       {(selected === 'fiscal-periods' ? [['name', 'Name', 'text'], ['fiscalYear', 'Fiscal year', 'text'], ['startDate', 'Start date', 'date'], ['endDate', 'End date', 'date']]
         : [['documentType', 'Document type', 'text'], ['prefix', 'Prefix', 'text'], ['padding', 'Padding', 'number'], ['startValue', 'Start value', 'number']]).map(([name, label, type]) =>
@@ -89,7 +90,7 @@ export function PlatformWorkspace({ accessToken, permissions }: { accessToken: s
           : <input name="fiscalPeriodId" defaultValue={initial('fiscalPeriodId')} placeholder="Period ID" required />}</label>}
       <button className="governance-primary" disabled={busy}>Save</button>
       <button type="button" className="governance-action" onClick={() => setEditing(null)}>Cancel</button>
-    </form>}
+    </form></WorkspaceFormDialog>}
     <div className="governance-table-wrap"><table className="governance-table">
       <thead><tr>{(selected === 'fiscal-periods' ? ['Name', 'Year', 'Start', 'End', 'State'] : ['Document type', 'Prefix', 'Next value', 'Padding']).map((h) => <th key={h}>{h}</th>)}<th>Actions</th></tr></thead>
       <tbody>{rows.map((row) => <tr key={row.id}>
