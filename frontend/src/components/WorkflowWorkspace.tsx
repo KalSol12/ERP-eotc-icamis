@@ -1,3 +1,4 @@
+import { WorkspaceFormDialog } from './ui/WorkspaceFormDialog';
 import { useEffect, useState, type FormEvent } from 'react';
 import { getBusinessData, getOrganizationData, saveBusinessData } from '../api';
 
@@ -81,7 +82,7 @@ export function WorkflowWorkspace({ accessToken, permissions }: { accessToken: s
     {error && <p className="governance-feedback is-error" role="alert">{error}</p>}
     {notice && <p className="governance-feedback" role="status">{notice}</p>}
     {permissions.includes('workflow.definitions:Create') && <button className="governance-primary" onClick={() => setEditing('new')}>Add definition</button>}
-    {editing && <form key={current?.id ?? 'new'} className="governance-form" onSubmit={(e) => void save(e)}>
+    {editing && <WorkspaceFormDialog title={current ? "Edit definition" : "Add definition"} section="Definitions" brand="Workflow" busy={busy} error={error} onClose={() => setEditing(null)}><form key={current?.id ?? 'new'} className="governance-form" onSubmit={(e) => void save(e)}>
       <h3>{current ? 'Edit' : 'Add'} definition</h3>
       {(current ? [['name', 'Name'], ['nameAm', 'Name (Amharic)'], ['description', 'Description']]
         : [['code', 'Code'], ['name', 'Name'], ['nameAm', 'Name (Amharic)'], ['domain', 'Domain'], ['description', 'Description']])
@@ -93,7 +94,7 @@ export function WorkflowWorkspace({ accessToken, permissions }: { accessToken: s
           : <input name="organizationUnitId" placeholder="Optional unit ID" />}</label>}
       <button className="governance-primary" disabled={busy}>Save</button>
       <button type="button" className="governance-action" onClick={() => setEditing(null)}>Cancel</button>
-    </form>}
+    </form></WorkspaceFormDialog>}
     <div className="governance-table-wrap"><table className="governance-table">
       <thead><tr><th>Code</th><th>Name</th><th>Domain</th><th>Active</th><th>Actions</th></tr></thead>
       <tbody>{definitions.map((d) => <tr key={d.id}><td>{String(d.code)}</td><td>{String(d.name)}</td><td>{String(d.domain)}</td>
@@ -107,12 +108,12 @@ export function WorkflowWorkspace({ accessToken, permissions }: { accessToken: s
       {!stagesLoading && stages.map((s) => <p key={s.id}>{String(s.sequence)} · {String(s.name)} {s.isFinal ? '· Final' : ''}
         {permissions.includes('workflow.stages:Edit') && <button className="governance-action" onClick={() => setStageEditing(s)}>Edit name</button>}</p>)}
       {!stagesLoading && !stages.length && <p>No stages listed.</p>}
-      {stageEditing && <form className="governance-form" key={stageEditing.id} onSubmit={(e) => void saveStage(e)}>
+      {stageEditing && <WorkspaceFormDialog title="Edit stage name" section="Stages" brand="Workflow" busy={busy} error={error} onClose={() => setStageEditing(null)}><form className="governance-form" key={stageEditing.id} onSubmit={(e) => void saveStage(e)}>
         <label className="governance-field"><span>Stage name</span><input name="name" required defaultValue={String(stageEditing.name ?? '')} /></label>
         <label className="governance-field"><span>Name (Amharic)</span><input name="nameAm" defaultValue={String(stageEditing.nameAm ?? '')} /></label>
         <button className="governance-primary" disabled={busy}>Save name</button>
         <button type="button" className="governance-action" disabled={busy} onClick={() => setStageEditing(null)}>Cancel</button>
-      </form>}
+      </form></WorkspaceFormDialog>}
       <button className="governance-action" onClick={() => { setSelected(null); setStageEditing(null); }}>Close</button>
     </div>}
   </div>;
