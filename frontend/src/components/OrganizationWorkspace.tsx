@@ -1,3 +1,4 @@
+import { WorkspaceFormPanel } from './ui/WorkspaceFormDialog';
 import { useEffect, useState, type FormEvent } from 'react';
 import { createOrganizationUnit, getOrganizationData, setOrganizationActive, updateOrganizationUnit } from '../api';
 import { OrganizationTerms } from './OrganizationTerms';
@@ -181,7 +182,7 @@ export function OrganizationWorkspace({ accessToken, permissions }: Props) {
       {error && <p className="governance-feedback is-error" role="alert">{error}</p>}
       {notice && <p className="governance-feedback" role="status">{notice}</p>}
       {selected.id === 'units' && (permissions.includes('org.units:Create') || editing) && (
-        <form key={editing?.id ?? 'new'} className="governance-form" onSubmit={(event) => void submit(event)}>
+        <WorkspaceFormPanel title="Add organization unit" section="Units" brand="Organization" busy={saving} error={error} editing={Boolean(editing)} saved={revision} onClose={() => setEditing(null)}><form key={editing?.id ?? 'new'} className="governance-form" onSubmit={(event) => void submit(event)}>
           <h3>{editing ? 'Edit organization unit' : 'Add organization unit'}</h3>
           <label className="governance-field"><span>Code</span><input name="code" defaultValue={editing?.code} maxLength={50} required /></label>
           <label className="governance-field"><span>Name</span><input name="name" defaultValue={editing?.name} required /></label>
@@ -213,7 +214,7 @@ export function OrganizationWorkspace({ accessToken, permissions }: Props) {
           <label className="governance-field"><span>Sort order</span><input name="sortOrder" type="number" defaultValue={Number(editing?.sortOrder ?? 0)} required /></label>
           <button className="governance-primary" type="submit" disabled={saving}>{saving ? 'Saving…' : editing ? 'Save changes' : 'Create unit'}</button>
           {editing && <button type="button" className="governance-action" onClick={() => setEditing(null)}>Cancel</button>}
-        </form>
+        </form></WorkspaceFormPanel>
       )}
       <div className="governance-table-wrap">
         {loading ? <p role="status">Loading…</p> : (
