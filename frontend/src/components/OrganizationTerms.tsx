@@ -1,3 +1,4 @@
+import { WorkspaceFormPanel } from './ui/WorkspaceFormDialog';
 import { useEffect, useState, type FormEvent } from 'react';
 import { addOrganizationTerm, endOrganizationTerm, getOrganizationData, getPeople } from '../api';
 
@@ -103,7 +104,7 @@ export function OrganizationTerms({ kind, accessToken, permissions }: Props) {
       {error && <p className="governance-feedback is-error" role="alert">{error}</p>}
       {notice && <p className="governance-feedback" role="status">{notice}</p>}
       {permissions.includes(`${page}:Create`) && (
-        <form className="governance-form" onSubmit={(event) => void save(event)}>
+        <WorkspaceFormPanel title={member ? "Add committee member" : "Add office assignment"} section={member ? "Committee members" : "Office assignments"} brand="Organization" busy={busy} error={error} editing={false} saved={revision} onClose={() => {}}><form className="governance-form" onSubmit={(event) => void save(event)}>
           <h3>{member ? 'Add committee member' : 'Add office assignment'}</h3>
           {field('personId', 'Person', 'people')}
           {member ? <>
@@ -116,7 +117,7 @@ export function OrganizationTerms({ kind, accessToken, permissions }: Props) {
           </>}
           <label className="governance-field"><span>Start date</span><input name="startDate" type="date" defaultValue={today()} required /></label>
           <button className="governance-primary" disabled={busy}>Save</button>
-        </form>
+        </form></WorkspaceFormPanel>
       )}
       <div className="governance-table-wrap">
         {loading ? <p role="status">Loading…</p> : <table className="governance-table">
