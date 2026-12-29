@@ -26,17 +26,20 @@ public sealed class WorkflowEngine : IWorkflowEngine
     private readonly WorkflowDbContext _db;
     private readonly IApproverDirectory _approvers;
     private readonly IPermissionResolver _permissions;
+    private readonly IWorkflowSubjectDispatcher _subjects;
     private readonly IClock _clock;
 
     public WorkflowEngine(
         WorkflowDbContext db,
         IApproverDirectory approvers,
         IPermissionResolver permissions,
+        IWorkflowSubjectDispatcher subjects,
         IClock clock)
     {
         _db = db;
         _approvers = approvers;
         _permissions = permissions;
+        _subjects = subjects;
         _clock = clock;
     }
 
@@ -114,6 +117,28 @@ public sealed class WorkflowEngine : IWorkflowEngine
 
         await _db.SaveChangesAsync(cancellationToken);
         return Result.Success(new WorkflowStart(instance.Id, firstStage.Sequence));
+    }
+
+    public Task<bool> HasActiveDefinitionAsync(
+        Guid churchId,
+        string domain,
+        Guid? organizationUnitId,
+        CancellationToken cancellationToken = default)
+    {
+        if (churchId == Guid.Empty || string.IsNullOrWhiteSpace(domain))
+        {
+            return Task.FromResult(false);
+        }
+
+        return _db.WorkflowDefinitions
+            .IgnoreQueryFilters()
+            .AnyAsync(
+                definition => definition.ChurchId == churchId
+                              && definition.Domain == domain
+                              && definition.IsActive
+                              && (definition.OrganizationUnitId == null
+                                  || definition.OrganizationUnitId == organizationUnitId),
+                cancellationToken);
     }
 
     public async Task<Result<ApprovalEligibility>> EvaluateEligibilityAsync(
@@ -217,6 +242,7 @@ public sealed class WorkflowEngine : IWorkflowEngine
             instance.Status = WorkflowInstanceStatus.Rejected;
             instance.CompletedAtUtc = now;
             await _db.SaveChangesAsync(cancellationToken);
+            await DispatchAsync(instance, isApproved: false, cancellationToken);
             return Result.Success(new WorkflowDecisionOutcome(instance.Id, stage.Sequence, true, false, 0, 0));
         }
 
@@ -257,6 +283,14 @@ public sealed class WorkflowEngine : IWorkflowEngine
         }
 
         await _db.SaveChangesAsync(cancellationToken);
+
+        // Only a completed instance is handed to the subject's module; an instance that merely
+        // advanced to the next stage is still in flight.
+        if (instance.Status != WorkflowInstanceStatus.Running)
+        {
+            await DispatchAsync(instance, instance.Status == WorkflowInstanceStatus.Approved, cancellationToken);
+        }
+
         return Result.Success(new WorkflowDecisionOutcome(
             instance.Id,
             instance.CurrentStageSequence,
@@ -265,6 +299,21 @@ public sealed class WorkflowEngine : IWorkflowEngine
             approvers.Count,
             required));
     }
+
+    /// <summary>
+    /// Hands a completed instance to the module that owns its subject. The instance is already
+    /// committed, so a module that cannot apply the outcome leaves the workflow correct and the
+    /// subject untouched rather than rolling the decision back (Blueprint section 10.1).
+    /// </summary>
+    private Task DispatchAsync(WorkflowInstance instance, bool isApproved, CancellationToken cancellationToken) =>
+        _subjects.DispatchAsync(
+            new WorkflowSubjectOutcome(
+                instance.ChurchId,
+                instance.Domain,
+                instance.SubjectType,
+                instance.SubjectId,
+                isApproved),
+            cancellationToken);
 
     /// <summary>
     /// Evaluates eligibility for the instance's current stage, resolving any delegation first so

@@ -33,6 +33,12 @@ public static class DependencyInjection
         services.AddScoped<INumberSequenceService, NumberSequenceService>();
         services.AddScoped<IApproverDirectory, ApproverDirectory>();
         services.AddScoped<IWorkflowEngine, WorkflowEngine>();
+
+        // Modules that raise workflows hand their subject to the engine through these: the engine
+        // completes an instance, the dispatcher finds the handler that owns the subject type.
+        services.AddScoped<IWorkflowSubjectDispatcher, WorkflowSubjectDispatcher>();
+        services.AddScoped<IWorkflowSubjectHandler, ParishMembershipWorkflowHandler>();
+
         services.AddScoped<IPermissionResolver, PermissionResolver>();
         services.AddScoped<AuthService>();
         services.AddScoped<PlatformSeeder>();

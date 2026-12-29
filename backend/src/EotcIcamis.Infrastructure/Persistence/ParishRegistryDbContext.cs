@@ -14,6 +14,7 @@ public sealed class ParishRegistryDbContext : AppDbContextBase
     {
     }
 
+    public DbSet<ParishPerson> People => Set<ParishPerson>();
     public DbSet<Household> Households => Set<Household>();
     public DbSet<ParishMemberProfile> MemberProfiles => Set<ParishMemberProfile>();
     public DbSet<ParishMembership> Memberships => Set<ParishMembership>();

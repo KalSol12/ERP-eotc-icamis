@@ -4,6 +4,7 @@ import { LanguageSwitcher, type Language } from './ui/LanguageSwitcher';
 import { ModuleNavItem } from './ui/ModuleNavItem';
 import { SidebarToggle } from './ui/SidebarToggle';
 import { AuditWorkspace } from './AuditWorkspace';
+import { DashboardWorkspace } from './DashboardWorkspace';
 import { FinanceWorkspace } from './FinanceWorkspace';
 import { GovernanceWorkspace } from './GovernanceWorkspace';
 import { OrganizationWorkspace } from './OrganizationWorkspace';
@@ -22,6 +23,7 @@ type Props = {
 };
 
 const moduleLabels: Record<string, { label: string; permissionPrefix: string }> = {
+  dashboard: { label: 'Dashboard', permissionPrefix: 'registry.' },
   platform: { label: 'Platform', permissionPrefix: 'platform.' },
   organization: { label: 'Organization', permissionPrefix: 'org.' },
   identity: { label: 'Identity & Access', permissionPrefix: 'identity.' },
@@ -39,7 +41,7 @@ const moduleLabels: Record<string, { label: string; permissionPrefix: string }> 
 };
 
 const sidebarGroups = [
-  { en: 'Parish life', am: 'የአጥቢያ ሕይወት', codes: ['parishregistry', 'education', 'operations'] },
+  { en: 'Parish life', am: 'የአጥቢያ ሕይወት', codes: ['dashboard', 'parishregistry', 'education', 'operations'] },
   { en: 'People & organization', am: 'ሰዎች እና አደረጃጀት', codes: ['workforce', 'organization', 'governance'] },
   { en: 'Finance & resources', am: 'ፋይናንስ እና ሀብት', codes: ['finance', 'procurement', 'inventory', 'assets'] },
   { en: 'Administration', am: 'አስተዳደር', codes: ['workflow', 'identity', 'audit', 'platform'] },
@@ -131,13 +133,20 @@ export function AuthenticatedShell({ session, onSignOut }: Props) {
   }, [session.accessToken]);
 
   const accessibleModules = currentUser
-    ? currentUser.enabledModules.flatMap((code) => {
-      const module = moduleLabels[code];
-      const canView = module && currentUser.permissions.some(
-        (permission) => permission.startsWith(module.permissionPrefix) && permission.endsWith(':View'),
-      );
-      return canView ? [{ code, ...module }] : [];
-    })
+    ? [
+      ...(currentUser.enabledModules.includes('parishregistry') &&
+        currentUser.permissions.includes('registry.dashboard:View')
+        ? [{ code: 'dashboard', ...moduleLabels.dashboard }]
+        : []),
+      ...currentUser.enabledModules.flatMap((code) => {
+        if (code === 'dashboard') return [];
+        const module = moduleLabels[code];
+        const canView = module && currentUser.permissions.some(
+          (permission) => permission.startsWith(module.permissionPrefix) && permission.endsWith(':View'),
+        );
+        return canView ? [{ code, ...module }] : [];
+      }),
+    ]
     : [];
   const groupedModules = sidebarGroups.map(group => ({
     ...group,
@@ -222,7 +231,9 @@ export function AuthenticatedShell({ session, onSignOut }: Props) {
 
         <section className="workspace-main" aria-live="polite">
           {selected ? (
-            selected.code === 'audit' ? (
+            selected.code === 'dashboard' ? (
+              <DashboardWorkspace accessToken={session.accessToken} permissions={currentUser?.permissions ?? []} />
+            ) : selected.code === 'audit' ? (
               <AuditWorkspace accessToken={session.accessToken} permissions={currentUser?.permissions ?? []} />
             ) : selected.code === 'governance' ? (
               <GovernanceWorkspace accessToken={session.accessToken} permissions={currentUser?.permissions ?? []} />

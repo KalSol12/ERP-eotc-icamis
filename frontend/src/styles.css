@@ -389,6 +389,26 @@ button:focus-visible, input:focus-visible {
 .role-scope-row .governance-checkbox { min-height: 28px; }
 .role-summary { display: flex; flex-wrap: wrap; gap: 6px; }
 .role-chip { padding: 3px 10px; border-radius: 9999px; background: #f0eee7; color: #493a1e; font-size: 12px; font-weight: 600; }
+.role-badge { display: inline-flex; align-items: center; min-height: 22px; padding: 2px 8px; border-radius: 9999px; background: #e8e5dc; color: #493a1e; font-size: 11px; font-weight: 600; }
+.role-count-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 28px; min-height: 22px; padding: 2px 8px; border-radius: 9999px; background: #f0eee7; color: #493a1e; font-size: 12px; font-weight: 600; }
+.role-status { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 9999px; font-size: 12px; font-weight: 600; }
+.role-status.is-active { background: #e8f1e8; color: #305b35; }
+.role-status.is-inactive { background: #f8e9e5; color: #963b2a; }
+.is-selected-row { background: #f8f6f0; }
+.role-page.is-all-selected .role-page-title { color: #493a1e; font-weight: 600; }
+.role-page.is-partial-selected .role-page-title { color: #596063; }
+.role-assignment-help { grid-column: 1 / -1; padding: 12px; border-radius: 10px; background: #f8f6f0; color: #596063; font-size: 13px; line-height: 1.5; }
+.role-assignment-help strong { color: #493a1e; }
+.field-required { color: #963b2a; font-size: 11px; font-weight: 600; }
+.governance-help-link { min-height: 28px; padding: 0 10px; border: 1px solid #d5d6d3; border-radius: 6px; background: #fff; color: #77603a; font-size: 12px; font-weight: 600; }
+.governance-help-link:hover { background: #f0eee7; border-color: #a68a50; }
+.governance-help-box { grid-column: 1 / -1; padding: 14px; margin-top: 8px; border-radius: 10px; background: #f8f6f0; color: #596063; font-size: 13px; line-height: 1.6; }
+.governance-help-box strong { color: #493a1e; }
+.governance-help-box ul { margin: 8px 0; padding-left: 18px; }
+.governance-help-box li { margin: 4px 0; }
+.governance-help-box em { color: #687176; }
+.role-scope-sub { margin-left: 8px; min-height: 28px; }
+.role-scope-row.is-selected { background: #f8f6f0; border-radius: 6px; padding: 4px 8px; }
 @media (max-width: 767px) {
   .workspace-header { align-items: flex-start; padding: 14px 18px; }
   .workspace-header-actions { flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
@@ -464,6 +484,7 @@ button:focus-visible, input:focus-visible {
   background: #fbfaf7;
 }
 .registry-detail-block p { margin: 6px 0 0; }
+.registry-detail-block h3 { margin: 0 0 12px; font-size: 15px; }
 @media (max-width: 767px) {
   .registry-dual-date { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
@@ -1539,6 +1560,151 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .registry-action-menu-panel { position: fixed; z-index: 10010; display: grid; min-width: 176px; padding: 5px; border: 1px solid #d8e1d5; border-radius: 10px; background: #fffefa; box-shadow: 0 8px 24px rgb(25 50 38 / .16); }
 .registry-action-menu-panel button { min-height: 34px; padding: 0 9px; border: 0; border-radius: 7px; background: transparent; color: #26372f; font-size: 12px; text-align: left; }
 .registry-action-menu-panel button:hover, .registry-action-menu-panel button:focus-visible { background: #edf3ee; color: #183d32; }
+.registry-action-menu-panel button.is-destructive { color: #963b2a; }
+.registry-action-menu-panel button.is-destructive:hover, .registry-action-menu-panel button.is-destructive:focus-visible { background: #fbecea; color: #7d2f21; }
+
+/* Parish registry: member registration and read-only profile cards. */
+.registry-form-hero {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  border: 1px solid #cfe0d5;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #eef4ef 0%, #f7faf6 100%);
+}
+.registry-form-hero-icon {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 42px;
+  height: 42px;
+  border: 1px solid #c3d7ca;
+  border-radius: 12px;
+  background: #e2efe6;
+  color: #183d32;
+}
+.registry-form-hero strong { display: block; color: #1d3028; font-size: 14px; }
+.registry-form-hero p { margin: 3px 0 0; color: #58665d; font-size: 11px; line-height: 1.5; }
+.registry-form-card {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid #d8e1d5;
+  border-radius: 14px;
+  background: #f6f9f5;
+}
+.registry-member-profile {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 16px;
+  padding: 16px;
+  border: 1px solid #d8e1d5;
+  border-radius: 14px;
+  background: #f6f9f5;
+}
+.registry-member-profile .registry-form-section-heading { grid-column: 1 / -1; }
+
+/* Read-only member profile view. */
+.registry-profile-view { gap: 16px; }
+.registry-profile-hero {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 18px;
+  border: 1px solid #cfe0d5;
+  border-radius: 16px;
+  background: linear-gradient(135deg, #e9f1ea 0%, #f7faf6 100%);
+}
+.registry-profile-avatar {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 58px;
+  height: 58px;
+  border: 1px solid #bcd3c4;
+  border-radius: 50%;
+  background: #183d32;
+  color: #f3e4b7;
+  font-family: Georgia, serif;
+  font-size: 26px;
+  line-height: 1;
+}
+.registry-profile-identity { min-width: 0; }
+.registry-profile-identity h3 { margin: 0; color: #1d3028; font-family: Georgia, serif; font-size: 24px; font-weight: 400; letter-spacing: -.02em; }
+.registry-profile-amharic { margin: 2px 0 0; color: #58665d; font-size: 13px; }
+.registry-profile-badges { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.registry-profile-badge {
+  padding: 3px 9px;
+  border: 1px solid #d6e2d9;
+  border-radius: 999px;
+  background: #fff;
+  color: #33513f;
+  font-size: 11px;
+  font-weight: 600;
+}
+.registry-profile-badge.is-status { border-color: #c3d7ca; background: #e2efe6; color: #183d32; }
+.registry-profile-badge.is-status.is-inactive { border-color: #e0d5c3; background: #f5efe2; color: #6a552c; }
+.registry-profile-badge.is-status.is-transferred { border-color: #cdd7e4; background: #e8eef5; color: #2f4a6a; }
+.registry-profile-badge.is-status.is-deceased { border-color: #e3cec8; background: #f6e9e6; color: #7d2f21; }
+.registry-profile-card {
+  padding: 16px;
+  border: 1px solid #e0e6df;
+  border-radius: 14px;
+  background: #fff;
+}
+.registry-profile-card h4 {
+  margin: 0 0 12px;
+  color: #25372e;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .09em;
+  text-transform: uppercase;
+}
+.registry-profile-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 12px 20px;
+  margin: 0;
+}
+.registry-profile-grid > div { min-width: 0; }
+.registry-profile-grid dt { color: #7a857c; font-size: 10px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; }
+.registry-profile-grid dd { margin: 3px 0 0; color: #22302a; font-size: 13px; overflow-wrap: anywhere; }
+
+/* Household member roster (add / remove). */
+.registry-member-list { display: grid; gap: 8px; }
+.registry-member-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid #e0e6df;
+  border-radius: 12px;
+  background: #fff;
+}
+.registry-member-row + .registry-member-row { margin-top: 0; }
+.registry-member-avatar {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: #e2efe6;
+  color: #183d32;
+  font-size: 14px;
+  font-weight: 600;
+}
+.registry-member-info { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.registry-member-info strong { color: #22302a; font-size: 13px; }
+.registry-member-info span { color: #6b776e; font-size: 11px; }
+.registry-member-list .governance-action.is-destructive { color: #963b2a; border-color: #e3cec8; }
+.registry-member-list .governance-action.is-destructive:hover { background: #fbecea; color: #7d2f21; }
+
+@media (max-width: 760px) {
+  .registry-member-profile { grid-template-columns: 1fr; gap: 12px; }
+  .registry-profile-grid { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); }
+}
 
 .sidebar-module-group { display: grid; gap: 4px; min-width: 0; }
 .sidebar-module-group + .sidebar-module-group { margin-top: 12px; }

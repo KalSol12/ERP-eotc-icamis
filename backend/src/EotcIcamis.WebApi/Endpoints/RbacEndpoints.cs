@@ -274,6 +274,52 @@ public static class RbacEndpoints
             })
             .RequirePermission(WellKnownPages.People, PermissionAction.Create)
             .WithSummary("Create a person.");
+
+        group.MapDelete("/people/{id:guid}", async (
+                Guid id,
+                IdentityDbContext identityDb,
+                ParishRegistryDbContext registryDb,
+                OrganizationDbContext organizationDb,
+                WorkforceDbContext workforceDb,
+                GovernanceDbContext governanceDb,
+                CancellationToken cancellationToken) =>
+            {
+                var person = await identityDb.People.FirstOrDefaultAsync(item => item.Id == id, cancellationToken);
+                if (person is null)
+                {
+                    return Results.NotFound();
+                }
+
+                // The Person record is the shared single record of a human, so it may be referenced
+                // by HR, Parish Registry, committees, positions and governance without a database
+                // foreign key. Deletion is refused while any of those references still exist.
+                var referenced =
+                    await registryDb.Households.AnyAsync(x => x.HeadOfHouseholdPersonId == id, cancellationToken)
+                    || await registryDb.MemberProfiles.AnyAsync(x => x.PersonId == id || x.ConfessorPersonId == id, cancellationToken)
+                    || await registryDb.Memberships.AnyAsync(x => x.PersonId == id, cancellationToken)
+                    || await registryDb.HouseholdMembers.AnyAsync(x => x.PersonId == id, cancellationToken)
+                    || await registryDb.SacramentEntries.AnyAsync(x => x.PersonId == id || x.RelatedPersonId == id || x.ConfessorPersonId == id, cancellationToken)
+                    || await registryDb.BaptismDetails.AnyAsync(x => x.MotherPersonId == id, cancellationToken)
+                    || await organizationDb.CommitteeMemberships.AnyAsync(x => x.PersonId == id, cancellationToken)
+                    || await organizationDb.PositionAssignments.AnyAsync(x => x.PersonId == id, cancellationToken)
+                    || await workforceDb.Employees.AnyAsync(x => x.PersonId == id, cancellationToken)
+                    || await governanceDb.BoardMeetings.AnyAsync(x => x.CalledByPersonId == id, cancellationToken)
+                    || await governanceDb.MeetingDecisions.AnyAsync(x => x.ProposedByPersonId == id || x.SecondedByPersonId == id || x.ActionAssignedToPersonId == id, cancellationToken)
+                    || await governanceDb.ComplianceRecords.AnyAsync(x => x.ResponsiblePersonId == id || x.VerifiedByPersonId == id, cancellationToken)
+                    || await governanceDb.Correspondence.AnyAsync(x => x.AssignedToPersonId == id, cancellationToken)
+                    || await identityDb.UserChurchMemberships.AnyAsync(x => x.PersonId == id, cancellationToken);
+                if (referenced)
+                {
+                    return Results.Problem(title: "conflict", detail: "This person is referenced by other records and cannot be deleted.",
+                        statusCode: StatusCodes.Status409Conflict);
+                }
+
+                identityDb.People.Remove(person);
+                await identityDb.SaveChangesAsync(cancellationToken);
+                return Results.NoContent();
+            })
+            .RequirePermission(WellKnownPages.People, PermissionAction.Delete)
+            .WithSummary("Delete a person who is not referenced by any record.");
     }
 
     private static void MapUsers(RouteGroupBuilder group)

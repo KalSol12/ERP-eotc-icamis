@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom';
 import {
   getOrganizationData,
   getParishData,
-  getPeople,
+  saveBusinessData,
   saveParishData,
   type DualDateDto,
   type DualDateInput,
@@ -15,7 +15,7 @@ import { ParishRegistryImportPanel } from './ParishRegistryImportPanel';
 type Props = { accessToken: string; permissions: string[] };
 type Row = { id: string; [key: string]: unknown };
 type Section = 'memberships' | 'households' | 'sacraments' | 'imports';
-type Mode = 'new' | 'edit' | 'status' | 'unit' | 'householdMember' | 'history' | 'householdList' | 'profile' | 'sacramentDetail';
+type Mode = 'new' | 'edit' | 'status' | 'unit' | 'householdMember' | 'history' | 'householdList' | 'profile' | 'sacramentDetail' | 'sacramentEdit';
 
 const STATUS_LABELS = ['Active', 'Inactive', 'Transferred', 'Deceased'];
 const RELATIONSHIP_LABELS = ['Head', 'Spouse', 'Child', 'Parent', 'Other'];
@@ -100,6 +100,18 @@ function formatDualDate(gregorian: unknown, dual: unknown): string {
   return eth || '—';
 }
 
+function todayIso(): string {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+}
+
+function formatIsoDate(value: unknown): string {
+  if (!value) return '—';
+  const text = String(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(text);
+  return match ? `${match[1]}-${match[2]}-${match[3]}` : text;
+}
+
 function readDualInput(data: FormData, prefix: string): DualDateInput | null {
   const gregorian = String(data.get(prefix) ?? '').trim();
   const ethYear = String(data.get(`${prefix}_ethYear`) ?? '').trim();
@@ -128,6 +140,10 @@ function intOrNull(value: FormDataEntryValue | null): number | null {
   if (s === '') return null;
   const n = Number(s);
   return Number.isNaN(n) ? null : n;
+}
+
+function nested(value: unknown): Record<string, unknown> {
+  return value && typeof value === 'object' ? (value as Record<string, unknown>) : {};
 }
 
 type DualDateFieldProps = { name: string; label: string; defaultValue?: string; required?: boolean; gregorianOnly?: boolean };
@@ -250,6 +266,8 @@ export function ParishRegistryWorkspace({ accessToken, permissions }: Props) {
   const [history, setHistory] = useState<Row[]>([]);
   const [sacramentType, setSacramentType] = useState('Baptism');
   const [sacramentStep, setSacramentStep] = useState(0);
+  const [sacramentPersonMode, setSacramentPersonMode] = useState<'existing' | 'new'>('existing');
+  const [memberPersonMode, setMemberPersonMode] = useState<'existing' | 'new'>('existing');
   const [numberCopied, setNumberCopied] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -264,7 +282,7 @@ export function ParishRegistryWorkspace({ accessToken, permissions }: Props) {
     void getParishData<Row[]>(sectionId, accessToken)
       .then((data) => { if (active) setRows(data); })
       .catch((e: Error) => { if (active) setError(e.message); });
-    void getPeople(accessToken).then((data) => { if (active) setPeople(data); }).catch(() => {});
+    void getParishData<Row[]>('people', accessToken).then((data) => { if (active) setPeople(data); }).catch(() => {});
     void getOrganizationData<Row[]>('units', accessToken).then((data) => { if (active) setUnits(data); }).catch(() => {});
     void getParishData<Row[]>('households', accessToken).then((data) => { if (active) setHouseholds(data); }).catch(() => {});
     return () => { active = false; };
@@ -296,7 +314,10 @@ export function ParishRegistryWorkspace({ accessToken, permissions }: Props) {
     if (sacramentStep === 0 && step > 0) {
       const form = document.querySelector<HTMLFormElement>('.sacrament-wizard');
       const data = form ? new FormData(form) : null;
-      if (!String(data?.get('personId') ?? '').trim()) { setError('Select the person for this sacrament entry.'); return; }
+      const hasPerson = sacramentPersonMode === 'new'
+        ? String(data?.get('newPersonFullName') ?? '').trim().length > 0
+        : String(data?.get('personId') ?? '').trim().length > 0;
+      if (!hasPerson) { setError(sacramentPersonMode === 'new' ? 'Enter the name for the new person.' : 'Select the person for this sacrament entry.'); return; }
       if (!data || !readDualInput(data, 'eventDate')) { setError('Select the event date.'); return; }
     }
     setError('');
@@ -311,9 +332,11 @@ export function ParishRegistryWorkspace({ accessToken, permissions }: Props) {
     setNotice('');
     setHistory([]);
     setProfile(null);
-    if (next === 'new' && sectionId === 'sacraments') {
+    setMemberPersonMode('existing');
+    if ((next === 'new' || next === 'sacramentEdit') && sectionId === 'sacraments') {
       setSacramentType(row?.type ? String(row.type) : 'Baptism');
       setSacramentStep(0);
+      setSacramentPersonMode('existing');
     }
     if (next === 'history' && row) {
       void Promise.all([
@@ -348,6 +371,12 @@ export function ParishRegistryWorkspace({ accessToken, permissions }: Props) {
     return (units.find((u) => u.id === id)?.name as string) ?? String(id);
   }
 
+  function householdName(id: unknown): string {
+    if (!id) return '—';
+    const h = households.find((x) => x.id === id);
+    return h ? `${String(h.householdNumber)} — ${String(h.name)}` : String(id);
+  }
+
   async function submitMembership(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
@@ -365,36 +394,50 @@ export function ParishRegistryWorkspace({ accessToken, permissions }: Props) {
       setError('Select the joined date.');
       return;
     }
+    const personId = strOrNull(data.get('personId'));
+    const newFullName = String(data.get('newFullName') ?? '').trim();
+    const nationalId = strOrNull(data.get('newNationalId'));
+    if (memberPersonMode === 'existing' && !personId) {
+      setError('Select a person or switch to "New person".');
+      return;
+    }
+    if (memberPersonMode === 'new' && !newFullName) {
+      setError('Enter the full name for the new person.');
+      return;
+    }
+    if (memberPersonMode === 'new' && !nationalId) {
+      setError('Enter the National ID / Fayda number for the new member.');
+      return;
+    }
+    // Registration is completed in one submission: person, membership, and parish profile.
     await runSave('memberships', 'POST', {
       memberNumber: strOrNull(data.get('memberNumber')),
-      personId: String(data.get('personId') ?? ''),
+      personId: memberPersonMode === 'existing' ? personId : null,
+      newPerson: memberPersonMode === 'new'
+        ? { fullName: newFullName, gender: strOrNull(data.get('newGender')), phone: strOrNull(data.get('newPhone')), nationalId, dateOfBirth: strOrNull(data.get('newDateOfBirth')) }
+        : null,
       householdId: strOrNull(data.get('householdId')),
+      householdRelationship: String(data.get('householdRelationship') ?? 'Other'),
       status: String(data.get('status') ?? 'Active'),
       joinedDate: joinedInput.gregorian ?? '0001-01-01',
       joinedDateInput: joinedInput,
       endedDate: endedInput?.gregorian ?? null,
       endedDateInput: endedInput,
       notes: strOrNull(data.get('notes')),
-    });
-  }
-
-  async function submitProfile(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!item) return;
-    const data = new FormData(event.currentTarget);
-    await runSave(`members/${String(item.personId)}/profile`, 'PUT', {
-      christianName: strOrNull(data.get('christianName')),
-      maritalStatus: String(data.get('maritalStatus') ?? 'Unknown'),
-      confessorPersonId: strOrNull(data.get('confessorPersonId')),
-      confessorName: strOrNull(data.get('confessorName')),
-      educationLevel: strOrNull(data.get('educationLevel')),
-      fieldOfStudy: strOrNull(data.get('fieldOfStudy')),
-      occupation: strOrNull(data.get('occupation')),
-      city: strOrNull(data.get('city')),
-      subCity: strOrNull(data.get('subCity')),
-      kebele: strOrNull(data.get('kebele')),
-      secondaryPhone: strOrNull(data.get('secondaryPhone')),
-      legacyFamilySize: intOrNull(data.get('legacyFamilySize')),
+      profile: {
+        christianName: strOrNull(data.get('christianName')),
+        maritalStatus: String(data.get('maritalStatus') ?? 'Unknown'),
+        confessorPersonId: strOrNull(data.get('confessorPersonId')),
+        confessorName: strOrNull(data.get('confessorName')),
+        educationLevel: strOrNull(data.get('educationLevel')),
+        fieldOfStudy: strOrNull(data.get('fieldOfStudy')),
+        occupation: strOrNull(data.get('occupation')),
+        city: strOrNull(data.get('city')),
+        subCity: strOrNull(data.get('subCity')),
+        kebele: strOrNull(data.get('kebele')),
+        secondaryPhone: strOrNull(data.get('secondaryPhone')),
+        legacyFamilySize: intOrNull(data.get('legacyFamilySize')),
+      },
     });
   }
 
@@ -422,8 +465,15 @@ export function ParishRegistryWorkspace({ accessToken, permissions }: Props) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
     const eventDateInput = readDualInput(data, 'eventDate');
-    if (!String(data.get('personId') ?? '').trim()) {
+    const existingPersonId = strOrNull(data.get('personId'));
+    const newPersonFullName = String(data.get('newPersonFullName') ?? '').trim();
+    if (sacramentPersonMode === 'existing' && !existingPersonId) {
       setError('Select the person for this sacrament entry.');
+      setSacramentStep(0);
+      return;
+    }
+    if (sacramentPersonMode === 'new' && !newPersonFullName) {
+      setError('Enter the full name for the new person.');
       setSacramentStep(0);
       return;
     }
@@ -431,12 +481,21 @@ export function ParishRegistryWorkspace({ accessToken, permissions }: Props) {
       setError('Select the event date.');
       return;
     }
+    const correctsEntryId = strOrNull(data.get('correctsEntryId'));
+    if (correctsEntryId && !String(data.get('correctionReason') ?? '').trim()) {
+      setError('Enter a reason for the correction.');
+      setSacramentStep(2);
+      return;
+    }
 
     const type = String(data.get('type') ?? 'Baptism');
     const body: Record<string, unknown> = {
       entryNumber: strOrNull(data.get('entryNumber')),
       type,
-      personId: String(data.get('personId') ?? ''),
+      personId: sacramentPersonMode === 'existing' ? existingPersonId : null,
+      newPerson: sacramentPersonMode === 'new'
+        ? { fullName: newPersonFullName, gender: strOrNull(data.get('newPersonGender')), phone: strOrNull(data.get('newPersonPhone')) }
+        : null,
       relatedPersonId: strOrNull(data.get('relatedPersonId')),
       householdId: strOrNull(data.get('householdId')),
       eventDate: eventDateInput.gregorian ?? '0001-01-01',
@@ -492,7 +551,11 @@ export function ParishRegistryWorkspace({ accessToken, permissions }: Props) {
       };
     }
 
-    await runSave('sacraments', 'POST', body);
+    if (mode === 'sacramentEdit' && item) {
+      await runSave(`sacraments/${item.id}`, 'PUT', body);
+    } else {
+      await runSave('sacraments', 'POST', body);
+    }
   }
 
   async function submitSimpleAction(event: FormEvent<HTMLFormElement>) {
@@ -539,6 +602,41 @@ export function ParishRegistryWorkspace({ accessToken, permissions }: Props) {
     }
   }
 
+  async function runDelete(path: string, confirmMessage: string) {
+    if (!window.confirm(confirmMessage)) return;
+    setBusy(true);
+    setError('');
+    try {
+      await saveBusinessData(`parish-registry/${path}`, 'DELETE', null, accessToken);
+      setMode(null);
+      setItem(null);
+      setNotice('Record deleted.');
+      setRevision((n) => n + 1);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Unable to delete.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function removeHouseholdMember(memberId: string) {
+    if (!item) return;
+    if (!window.confirm('Remove this person from the household?')) return;
+    setBusy(true);
+    setError('');
+    try {
+      await saveBusinessData(`parish-registry/households/${item.id}/members/${memberId}`, 'DELETE', null, accessToken);
+      const members = await getParishData<Row[]>(`households/${item.id}/members`, accessToken);
+      setHistory(members);
+      setNotice('Member removed from the household.');
+      setRevision((n) => n + 1);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Unable to remove the member.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function endTerm(term: Row) {
     if (!item) return;
     const date = window.prompt('End date (YYYY-MM-DD)');
@@ -574,6 +672,7 @@ export function ParishRegistryWorkspace({ accessToken, permissions }: Props) {
   if (!selected) return <p>No Parish Registry pages are available.</p>;
   const canCreate = selected.id !== 'imports' && permissions.includes(`${selected.page}:Create`);
   const canEdit = selected.id !== 'imports' && permissions.includes(`${selected.page}:Edit`);
+  const canDelete = selected.id !== 'imports' && permissions.includes(`${selected.page}:Delete`);
 
   return (
     <div className="governance-workspace parish-registry-workspace">
@@ -623,20 +722,69 @@ export function ParishRegistryWorkspace({ accessToken, permissions }: Props) {
       ) : (
         <>
           {sectionId === 'memberships' && (mode === 'new' || mode === 'edit') && (
-            <RegistryFloatingForm section={selected.label} mode={mode === 'edit' ? 'edit' : 'new'} size={mode === 'edit' ? 'compact' : 'form'} title={mode === 'edit' ? 'Edit parish membership' : undefined} contextDescription={mode === 'edit' ? 'Update the member number, household link, or current status.' : undefined} navSections={mode === 'edit' ? ['Membership details'] : undefined} busy={busy} error={error} onClose={() => setMode(null)}>
+            <RegistryFloatingForm section={selected.label} mode={mode === 'edit' ? 'edit' : 'new'} size={mode === 'edit' ? 'compact' : 'form'} title={mode === 'edit' ? 'Edit parish membership' : undefined} contextDescription={mode === 'edit' ? 'Update the member number, household link, or current status.' : undefined} navSections={mode === 'edit' ? ['Membership details'] : ['Member details', 'Membership dates', 'Member profile']} busy={busy} error={error} onClose={() => setMode(null)}>
               <form key={`mem-${mode}-${item?.id ?? 'new'}`} className="governance-form" onSubmit={(e) => void submitMembership(e)}>
+              {mode === 'new' && (
+                <div className="registry-form-hero registry-span-full">
+                  <span className="registry-form-hero-icon" aria-hidden="true">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M19 8v6M22 11h-6" /></svg>
+                  </span>
+                  <div>
+                    <strong>New parish member</strong>
+                    <p>Complete the member details, membership dates, and parish profile below. Everything is saved in one step, then the profile becomes read-only.</p>
+                  </div>
+                </div>
+              )}
+              <section className="registry-form-card registry-span-full">
               <div className="registry-form-section-heading" data-registry-section="0" tabIndex={-1}>
                 <h3>Member details</h3><p>Choose who the record belongs to and how it should appear in the registry.</p>
               </div>
-              <div className="registry-membership-fields registry-span-full">
+              <div className="registry-membership-fields">
               {mode === 'new' && (
                   <label className="governance-field">
                     <span>Person</span>
+                    <select value={memberPersonMode} onChange={(e) => setMemberPersonMode(e.target.value === 'new' ? 'new' : 'existing')}>
+                      <option value="existing">Existing person</option>
+                      <option value="new">New person</option>
+                    </select>
+                  </label>
+              )}
+              {mode === 'new' && memberPersonMode === 'existing' && (
+                  <label className="governance-field">
+                    <span>Select person</span>
                     <select name="personId" required defaultValue="">
                       <option value="">Select person</option>
                       {people.map((p) => <option key={p.id} value={p.id}>{String(p.fullName)}</option>)}
                     </select>
                   </label>
+              )}
+              {mode === 'new' && memberPersonMode === 'new' && (
+                <>
+                  <label className="governance-field">
+                    <span>Full name (ሙሉ ስም)</span>
+                    <input name="newFullName" placeholder="Enter the person's full name" required />
+                  </label>
+                  <label className="governance-field">
+                    <span>Gender (ፆታ)</span>
+                    <select name="newGender" defaultValue="">
+                      <option value="">Select gender</option>
+                      <option value="Male">Male</option>
+                      <option value="Female">Female</option>
+                    </select>
+                  </label>
+                  <label className="governance-field">
+                    <span>Date of birth (የልደት ቀን)</span>
+                    <input name="newDateOfBirth" type="date" max={todayIso()} />
+                  </label>
+                  <label className="governance-field">
+                    <span>Phone (ስልክ ቁጥር)</span>
+                    <input name="newPhone" placeholder="Enter phone number" />
+                  </label>
+                  <label className="governance-field">
+                    <span>National ID / Fayda (የፋይዳ ቁጥር)</span>
+                    <input name="newNationalId" placeholder="Enter National ID / Fayda number" required />
+                  </label>
+                </>
               )}
               <label className="governance-field">
                 <span>Member number</span>
@@ -650,6 +798,14 @@ export function ParishRegistryWorkspace({ accessToken, permissions }: Props) {
                   {households.map((h) => <option key={h.id} value={h.id}>{String(h.householdNumber)} — {String(h.name)}</option>)}
                 </select>
               </label>
+              {mode === 'new' && (
+                <label className="governance-field">
+                  <span>Relationship in household</span>
+                  <select name="householdRelationship" defaultValue="Other">
+                    {RELATIONSHIP_LABELS.map((r) => <option key={r} value={r}>{r}</option>)}
+                  </select>
+                </label>
+              )}
               <label className="governance-field">
                 <span>Status</span>
                 <select name="status" defaultValue={String(item?.status ?? 'Active')}>
@@ -658,12 +814,69 @@ export function ParishRegistryWorkspace({ accessToken, permissions }: Props) {
                 </select>
               </label>
               </div>
+              </section>
               {mode === 'new' && (
                 <>
                   <div className="registry-membership-dates registry-span-full">
                     <div className="registry-date-heading" data-registry-section="1" tabIndex={-1}><strong>Membership dates</strong><p>Record when the membership began or ended.</p></div>
                     <DualDateField name="joinedDate" label="Joined date" required gregorianOnly />
                     <DualDateField name="endedDate" label="Ended date" gregorianOnly />
+                  </div>
+                  <div className="registry-member-profile registry-span-full">
+                    <div className="registry-form-section-heading" data-registry-section="2" tabIndex={-1}><h3>Member profile</h3><p>Parish profile details captured at registration. They are shown read-only afterwards.</p></div>
+                    <label className="governance-field">
+                      <span>Christian name (ስመ ክርስትና)</span>
+                      <input placeholder="Enter Christian name" name="christianName" />
+                    </label>
+                    <label className="governance-field">
+                      <span>Marital status (የጋብቻ ሁኔታ)</span>
+                      <select name="maritalStatus" defaultValue="Unknown">
+                        {MARITAL_LABELS.map((m) => <option key={m} value={m}>{m}</option>)}
+                      </select>
+                    </label>
+                    <label className="governance-field">
+                      <span>Confessor (linked person)</span>
+                      <select name="confessorPersonId" defaultValue="">
+                        <option value="">None</option>
+                        {people.map((p) => <option key={p.id} value={p.id}>{String(p.fullName)}</option>)}
+                      </select>
+                    </label>
+                    <label className="governance-field">
+                      <span>Confessor name (የንስሐ አባት)</span>
+                      <input placeholder="Enter confessor name" name="confessorName" />
+                    </label>
+                    <label className="governance-field">
+                      <span>Education level (የት/ት ደረጃ)</span>
+                      <input placeholder="Enter education level" name="educationLevel" />
+                    </label>
+                    <label className="governance-field">
+                      <span>Field of study (የተመረቁበት ሙያ)</span>
+                      <input placeholder="Enter field of study" name="fieldOfStudy" />
+                    </label>
+                    <label className="governance-field">
+                      <span>Occupation (ሥራ)</span>
+                      <input placeholder="Enter occupation" name="occupation" />
+                    </label>
+                    <label className="governance-field">
+                      <span>City (ከተማ)</span>
+                      <input placeholder="Enter city" name="city" />
+                    </label>
+                    <label className="governance-field">
+                      <span>Sub-city (ክ/ከተማ)</span>
+                      <input placeholder="Enter sub-city" name="subCity" />
+                    </label>
+                    <label className="governance-field">
+                      <span>Kebele (ቀበሌ)</span>
+                      <input placeholder="Enter kebele" name="kebele" />
+                    </label>
+                    <label className="governance-field">
+                      <span>Secondary phone (አማራጭ-2)</span>
+                      <input placeholder="Enter secondary phone number" name="secondaryPhone" />
+                    </label>
+                    <label className="governance-field">
+                      <span>Legacy family size (Excel snapshot)</span>
+                      <input placeholder="Enter family size" name="legacyFamilySize" type="number" min={0} />
+                    </label>
                   </div>
                 </>
               )}
@@ -675,67 +888,57 @@ export function ParishRegistryWorkspace({ accessToken, permissions }: Props) {
           )}
 
           {mode === 'profile' && item && profile && (
-            <RegistryFloatingForm section="Members" mode="edit" size="medium" title="Member profile" description={`Profile details for ${personName(item.personId)}.`} contextDescription="Personal details and parish information for this member." navSections={["Profile details"]} busy={busy} error={error} onClose={() => setMode(null)}>
-            <form key={`profile-${item.id}`} className="governance-form" onSubmit={(e) => void submitProfile(e)}>
-              <label className="governance-field">
-                <span>Christian name (ስመ ክርስትና)</span>
-                <input placeholder="Enter Christian name" name="christianName" defaultValue={String(profile.christianName ?? '')} />
-              </label>
-              <label className="governance-field">
-                <span>Marital status (የጋብቻ ሁኔታ)</span>
-                <select name="maritalStatus" defaultValue={enumLabel(profile.maritalStatus ?? 'Unknown', MARITAL_LABELS)}>
-                      <option value="" disabled>Select marital status</option>
-                  {MARITAL_LABELS.map((m) => <option key={m} value={m}>{m}</option>)}
-                </select>
-              </label>
-              <label className="governance-field">
-                <span>Confessor (linked person)</span>
-                <select name="confessorPersonId" defaultValue={String(profile.confessorPersonId ?? '')}>
-                  <option value="">None</option>
-                  {people.map((p) => <option key={p.id} value={p.id}>{String(p.fullName)}</option>)}
-                </select>
-              </label>
-              <label className="governance-field">
-                <span>Confessor name (የንስሐ አባት)</span>
-                <input placeholder="Enter confessor name" name="confessorName" defaultValue={String(profile.confessorName ?? '')} />
-              </label>
-              <label className="governance-field">
-                <span>Education level (የት/ት ደረጃ)</span>
-                <input placeholder="Enter education level" name="educationLevel" defaultValue={String(profile.educationLevel ?? '')} />
-              </label>
-              <label className="governance-field">
-                <span>Field of study (የተመረቁበት ሙያ)</span>
-                <input placeholder="Enter field of study" name="fieldOfStudy" defaultValue={String(profile.fieldOfStudy ?? '')} />
-              </label>
-              <label className="governance-field">
-                <span>Occupation (ሥራ)</span>
-                <input placeholder="Enter occupation" name="occupation" defaultValue={String(profile.occupation ?? '')} />
-              </label>
-              <label className="governance-field">
-                <span>City (ከተማ)</span>
-                <input placeholder="Enter city" name="city" defaultValue={String(profile.city ?? '')} />
-              </label>
-              <label className="governance-field">
-                <span>Sub-city (ክ/ከተማ)</span>
-                <input placeholder="Enter sub-city" name="subCity" defaultValue={String(profile.subCity ?? '')} />
-              </label>
-              <label className="governance-field">
-                <span>Kebele (ቀበሌ)</span>
-                <input placeholder="Enter kebele" name="kebele" defaultValue={String(profile.kebele ?? '')} />
-              </label>
-              <label className="governance-field">
-                <span>Secondary phone (አማራጭ-2)</span>
-                <input placeholder="Enter secondary phone number" name="secondaryPhone" defaultValue={String(profile.secondaryPhone ?? '')} />
-              </label>
-              <label className="governance-field">
-                <span>Legacy family size (Excel snapshot)</span>
-                <input placeholder="Enter family size" name="legacyFamilySize" type="number" min={0} defaultValue={String(profile.legacyFamilySize ?? '')} />
-              </label>
+            <RegistryFloatingForm section="Members" mode="edit" size="medium" title="Member profile" description={`Read-only registration data for ${personName(item.personId)}.`} contextDescription="Registration data captured when this member was registered. The profile is read-only." navSections={["Registration data"]} busy={busy} error={error} onClose={() => setMode(null)}>
+            <div className="governance-form registry-profile-view">
+              <header className="registry-profile-hero registry-span-full" data-registry-section="0" tabIndex={-1}>
+                <span className="registry-profile-avatar" aria-hidden="true">{String(profile.fullName ?? '?').trim().charAt(0).toUpperCase() || '?'}</span>
+                <div className="registry-profile-identity">
+                  <h3>{String(profile.fullName ?? '—')}</h3>
+                  {profile.fullNameAm ? <p className="registry-profile-amharic" lang="am">{String(profile.fullNameAm)}</p> : null}
+                  <div className="registry-profile-badges">
+                    <span className="registry-profile-badge">Member # {String(item.memberNumber ?? '—')}</span>
+                    <span className={`registry-profile-badge is-status is-${String(item.status ?? '').toLowerCase()}`}>{enumLabel(item.status, STATUS_LABELS)}</span>
+                    <span className="registry-profile-badge">Code {String(profile.code ?? '—')}</span>
+                  </div>
+                </div>
+              </header>
+              <section className="registry-profile-card registry-span-full">
+                <h4>Membership</h4>
+                <dl className="registry-profile-grid">
+                  <div><dt>Joined</dt><dd>{formatDualDate(item.joinedDate, item.joinedDateDual)}</dd></div>
+                  <div><dt>Ended</dt><dd>{formatDualDate(item.endedDate, item.endedDateDual)}</dd></div>
+                  <div><dt>Household</dt><dd>{householdName(item.householdId)}</dd></div>
+                  <div><dt>Status</dt><dd>{enumLabel(item.status, STATUS_LABELS)}</dd></div>
+                </dl>
+              </section>
+              <section className="registry-profile-card registry-span-full">
+                <h4>Personal details</h4>
+                <dl className="registry-profile-grid">
+                  <div><dt>Date of birth</dt><dd>{formatIsoDate(profile.dateOfBirth)}</dd></div>
+                  <div><dt>Gender</dt><dd>{String(profile.gender ?? '—')}</dd></div>
+                  <div><dt>National ID / Fayda</dt><dd>{String(profile.nationalId ?? '—')}</dd></div>
+                  <div><dt>Phone</dt><dd>{String(profile.phone ?? '—')}</dd></div>
+                  <div><dt>Email</dt><dd>{String(profile.email ?? '—')}</dd></div>
+                </dl>
+              </section>
+              <section className="registry-profile-card registry-span-full">
+                <h4>Parish profile</h4>
+                <dl className="registry-profile-grid">
+                  <div><dt>Christian name</dt><dd>{String(profile.christianName ?? '—')}</dd></div>
+                  <div><dt>Marital status</dt><dd>{enumLabel(profile.maritalStatus, MARITAL_LABELS)}</dd></div>
+                  <div><dt>Confessor</dt><dd>{String(profile.confessorName ?? '—')}</dd></div>
+                  <div><dt>Education level</dt><dd>{String(profile.educationLevel ?? '—')}</dd></div>
+                  <div><dt>Field of study</dt><dd>{String(profile.fieldOfStudy ?? '—')}</dd></div>
+                  <div><dt>Occupation</dt><dd>{String(profile.occupation ?? '—')}</dd></div>
+                  <div><dt>Address</dt><dd>{[profile.city, profile.subCity, profile.kebele].filter(Boolean).map(String).join(' / ') || '—'}</dd></div>
+                  <div><dt>Secondary phone</dt><dd>{String(profile.secondaryPhone ?? '—')}</dd></div>
+                  <div><dt>Legacy family size</dt><dd>{String(profile.legacyFamilySize ?? '—')}</dd></div>
+                </dl>
+              </section>
               <div className="registry-actions-row registry-span-full">
-                {canEdit && <button className="governance-primary" disabled={busy}>Save profile</button>}
                 <button className="governance-action" type="button" onClick={() => setMode(null)}>Close</button>
               </div>
-            </form></RegistryFloatingForm>
+            </div></RegistryFloatingForm>
           )}
 
           {sectionId === 'households' && (mode === 'new' || mode === 'edit') && (
@@ -783,8 +986,8 @@ export function ParishRegistryWorkspace({ accessToken, permissions }: Props) {
             </form></RegistryFloatingForm>
           )}
 
-          {sectionId === 'sacraments' && mode === 'new' && (
-            <RegistryFloatingForm section={selected.label} mode="new" title={item?.correctsEntryId ? 'Edit sacrament entry' : undefined} description={item?.correctsEntryId ? 'Changes are saved as a new correction to the original entry.' : undefined} navSections={['Entry details', 'Sacrament details', 'Review & notes']} activeSection={sacramentStep} onSectionSelect={goToSacramentStep} busy={busy} error={error} onClose={() => setMode(null)}>
+          {sectionId === 'sacraments' && (mode === 'new' || mode === 'sacramentEdit') && (
+            <RegistryFloatingForm section={selected.label} mode={mode === 'sacramentEdit' ? 'edit' : 'new'} title={mode === 'sacramentEdit' ? 'Edit sacrament entry' : undefined} description={mode === 'sacramentEdit' ? 'Update this register entry in place.' : undefined} navSections={['Entry details', 'Sacrament details', 'Review & notes']} activeSection={sacramentStep} onSectionSelect={goToSacramentStep} busy={busy} error={error} onClose={() => setMode(null)}>
               <form key={`sac-${item?.id ?? 'new'}`} className="governance-form sacrament-wizard" noValidate onSubmit={(e) => void submitSacrament(e)}>
               <div className="sacrament-wizard-progress registry-span-full" aria-label={`Step ${sacramentStep + 1} of 3`}>
                 <div><span>Step {sacramentStep + 1} of 3</span><strong>{['Entry details', 'Sacrament details', 'Review & notes'][sacramentStep]}</strong></div>
@@ -792,8 +995,8 @@ export function ParishRegistryWorkspace({ accessToken, permissions }: Props) {
               </div>
               <div className="sacrament-wizard-step registry-span-full" hidden={sacramentStep !== 0}>
               <label className="governance-field">
-                <span>Entry number (blank = auto)</span>
-                <input placeholder="Enter entry number (optional)" name="entryNumber" />
+                <span>{mode === 'sacramentEdit' ? 'Entry number' : 'Entry number (blank = auto)'}</span>
+                <input placeholder="Enter entry number (optional)" name="entryNumber" defaultValue={String(item?.entryNumber ?? '')} />
               </label>
               <label className="governance-field">
                 <span>Register type</span>
@@ -804,11 +1007,39 @@ export function ParishRegistryWorkspace({ accessToken, permissions }: Props) {
               </label>
               <label className="governance-field">
                 <span>Person</span>
-                <select name="personId" required defaultValue={String(item?.personId ?? '')}>
-                  <option value="">Select person</option>
-                  {people.map((p) => <option key={p.id} value={p.id}>{String(p.fullName)}</option>)}
+                <select value={sacramentPersonMode} onChange={(e) => setSacramentPersonMode(e.target.value === 'new' ? 'new' : 'existing')}>
+                  <option value="existing">Existing person</option>
+                  <option value="new">New person</option>
                 </select>
               </label>
+              {sacramentPersonMode === 'existing' ? (
+                <label className="governance-field">
+                  <span>Select person</span>
+                  <select name="personId" defaultValue={String(item?.personId ?? '')}>
+                    <option value="">Select person</option>
+                    {people.map((p) => <option key={p.id} value={p.id}>{String(p.fullName)}</option>)}
+                  </select>
+                </label>
+              ) : (
+                <>
+                  <label className="governance-field">
+                    <span>Full name (ሙሉ ስም)</span>
+                    <input name="newPersonFullName" placeholder="Enter the person's full name" />
+                  </label>
+                  <label className="governance-field">
+                    <span>Gender (ፆታ)</span>
+                    <select name="newPersonGender" defaultValue="">
+                      <option value="">Select gender</option>
+                      <option value="Male">Male</option>
+                      <option value="Female">Female</option>
+                    </select>
+                  </label>
+                  <label className="governance-field">
+                    <span>Phone (ስልክ ቁጥር)</span>
+                    <input name="newPersonPhone" placeholder="Enter phone number" />
+                  </label>
+                </>
+              )}
               <label className="governance-field">
                 <span>Related person (e.g. bride)</span>
                 <select name="relatedPersonId" defaultValue={String(item?.relatedPersonId ?? '')}>
@@ -823,7 +1054,7 @@ export function ParishRegistryWorkspace({ accessToken, permissions }: Props) {
                   {households.map((h) => <option key={h.id} value={h.id}>{String(h.householdNumber)} — {String(h.name)}</option>)}
                 </select>
               </label>
-              <DualDateField name="eventDate" label="Event date" required />
+              <DualDateField name="eventDate" label="Event date" required defaultValue={item?.eventDate ? String(item.eventDate) : ''} />
               </div>
 
               <div className="sacrament-wizard-step registry-span-full" hidden={sacramentStep !== 1}>
@@ -856,26 +1087,26 @@ export function ParishRegistryWorkspace({ accessToken, permissions }: Props) {
               </label>
               <label className="governance-field">
                 <span>Legacy serial (ተ.ቁ)</span>
-                <input placeholder="Enter legacy serial number" name="legacySerialNumber" />
+                <input placeholder="Enter legacy serial number" name="legacySerialNumber" defaultValue={String(item?.legacySerialNumber ?? '')} />
               </label>
 
               {sacramentType === 'Baptism' && (
                 <>
-                  <DualDateField name="birthDate" label="Birth date (የተወለዱበት ቀን)" />
+                  <DualDateField name="birthDate" label="Birth date (የተወለዱበት ቀን)" defaultValue={nested(item?.baptismDetail).birthDate ? String(nested(item?.baptismDetail).birthDate) : ''} />
                   <label className="governance-field">
                     <span>Mother (linked person)</span>
-                    <select name="motherPersonId" defaultValue="">
+                    <select name="motherPersonId" defaultValue={String(nested(item?.baptismDetail).motherPersonId ?? '')}>
                       <option value="">None</option>
                       {people.map((p) => <option key={p.id} value={p.id}>{String(p.fullName)}</option>)}
                     </select>
                   </label>
                   <label className="governance-field">
                     <span>Mother name (የእናት ስም)</span>
-                    <input placeholder="Enter mother name" name="motherName" />
+                    <input placeholder="Enter mother name" name="motherName" defaultValue={String(nested(item?.baptismDetail).motherName ?? '')} />
                   </label>
                   <label className="governance-field">
                     <span>Birth certificate #</span>
-                    <input placeholder="Enter birth certificate number" name="birthCertificateNumber" />
+                    <input placeholder="Enter birth certificate number" name="birthCertificateNumber" defaultValue={String(nested(item?.baptismDetail).birthCertificateNumber ?? '')} />
                   </label>
                 </>
               )}
@@ -884,23 +1115,23 @@ export function ParishRegistryWorkspace({ accessToken, permissions }: Props) {
                 <>
                   <label className="governance-field">
                     <span>Age at baptism (ዕድሜ)</span>
-                    <input placeholder="Enter age at baptism" name="ageAtBaptism" type="number" min={0} max={150} />
+                    <input placeholder="Enter age at baptism" name="ageAtBaptism" type="number" min={0} max={150} defaultValue={String(nested(item?.convertBaptismDetail).ageAtBaptism ?? '')} />
                   </label>
                   <label className="governance-field">
                     <span>Previous denomination</span>
-                    <input placeholder="Enter previous denomination" name="previousDenomination" />
+                    <input placeholder="Enter previous denomination" name="previousDenomination" defaultValue={String(nested(item?.convertBaptismDetail).previousDenomination ?? '')} />
                   </label>
                   <label className="governance-field">
                     <span>City (ከተማ)</span>
-                    <input placeholder="Enter city" name="detailCity" />
+                    <input placeholder="Enter city" name="detailCity" defaultValue={String(nested(item?.convertBaptismDetail).city ?? '')} />
                   </label>
                   <label className="governance-field">
                     <span>Sub-city (ክ/ከተማ)</span>
-                    <input placeholder="Enter sub-city" name="detailSubCity" />
+                    <input placeholder="Enter sub-city" name="detailSubCity" defaultValue={String(nested(item?.convertBaptismDetail).subCity ?? '')} />
                   </label>
                   <label className="governance-field">
                     <span>Kebele (ቀበሌ)</span>
-                    <input placeholder="Enter kebele" name="detailKebele" />
+                    <input placeholder="Enter kebele" name="detailKebele" defaultValue={String(nested(item?.convertBaptismDetail).kebele ?? '')} />
                   </label>
                 </>
               )}
@@ -909,15 +1140,15 @@ export function ParishRegistryWorkspace({ accessToken, permissions }: Props) {
                 <>
                   <label className="governance-field">
                     <span>Groom Christian name</span>
-                    <input placeholder="Enter groom’s Christian name" name="groomChristianName" />
+                    <input placeholder="Enter groom’s Christian name" name="groomChristianName" defaultValue={String(nested(item?.marriageDetail).groomChristianName ?? '')} />
                   </label>
                   <label className="governance-field">
                     <span>Bride Christian name</span>
-                    <input placeholder="Enter bride’s Christian name" name="brideChristianName" />
+                    <input placeholder="Enter bride’s Christian name" name="brideChristianName" defaultValue={String(nested(item?.marriageDetail).brideChristianName ?? '')} />
                   </label>
                   <label className="governance-field">
                     <span>Marriage certificate #</span>
-                    <input placeholder="Enter marriage certificate number" name="marriageCertificateNumber" />
+                    <input placeholder="Enter marriage certificate number" name="marriageCertificateNumber" defaultValue={String(nested(item?.marriageDetail).marriageCertificateNumber ?? '')} />
                   </label>
                 </>
               )}
@@ -926,49 +1157,51 @@ export function ParishRegistryWorkspace({ accessToken, permissions }: Props) {
                 <>
                   <label className="governance-field">
                     <span>Age at death (ዕድሜ)</span>
-                    <input placeholder="Enter age at death" name="ageAtDeath" type="number" min={0} max={150} />
+                    <input placeholder="Enter age at death" name="ageAtDeath" type="number" min={0} max={150} defaultValue={String(nested(item?.deathBurialDetail).ageAtDeath ?? '')} />
                   </label>
                   <label className="governance-field">
                     <span>Cause of death</span>
-                    <input placeholder="Enter cause of death" name="causeOfDeath" />
+                    <input placeholder="Enter cause of death" name="causeOfDeath" defaultValue={String(nested(item?.deathBurialDetail).causeOfDeath ?? '')} />
                   </label>
                   <label className="governance-field">
                     <span>Next of kin name</span>
-                    <input placeholder="Enter next of kin name" name="nextOfKinName" />
+                    <input placeholder="Enter next of kin name" name="nextOfKinName" defaultValue={String(nested(item?.deathBurialDetail).nextOfKinName ?? '')} />
                   </label>
                   <label className="governance-field">
                     <span>Next of kin relationship</span>
-                    <input placeholder="Enter relationship to deceased" name="nextOfKinRelationship" />
+                    <input placeholder="Enter relationship to deceased" name="nextOfKinRelationship" defaultValue={String(nested(item?.deathBurialDetail).nextOfKinRelationship ?? '')} />
                   </label>
                   <label className="governance-field">
                     <span>Next of kin phone</span>
-                    <input placeholder="Enter next of kin phone number" name="nextOfKinPhone" />
+                    <input placeholder="Enter next of kin phone number" name="nextOfKinPhone" defaultValue={String(nested(item?.deathBurialDetail).nextOfKinPhone ?? '')} />
                   </label>
-                  <DualDateField name="deathDate" label="Death date (የሞቱበት ቀን)" />
-                  <DualDateField name="burialDate" label="Burial date (የተቀበሩበት ቀን)" />
+                  <DualDateField name="deathDate" label="Death date (የሞቱበት ቀን)" defaultValue={nested(item?.deathBurialDetail).deathDate ? String(nested(item?.deathBurialDetail).deathDate) : ''} />
+                  <DualDateField name="burialDate" label="Burial date (የተቀበሩበት ቀን)" defaultValue={nested(item?.deathBurialDetail).burialDate ? String(nested(item?.deathBurialDetail).burialDate) : ''} />
                 </>
               )}
               </div>
 
               <div className="sacrament-wizard-step registry-span-full" hidden={sacramentStep !== 2}>
+              {mode !== 'sacramentEdit' && <>
               <label className="governance-field">
                 <span>Corrects entry ID (append-only)</span>
                 <input placeholder="Enter original entry ID" name="correctsEntryId" defaultValue={String(item?.correctsEntryId ?? '')} />
               </label>
               <label className="governance-field">
                 <span>Correction reason</span>
-                <input placeholder="Enter reason for correction" name="correctionReason" />
+                <input placeholder="Enter reason for correction" name="correctionReason" defaultValue={String(item?.correctionReason ?? '')} />
               </label>
+              </>}
               <label className="governance-field registry-span-full">
                 <span>Notes</span>
-                <input placeholder="Enter additional notes" name="notes" />
+                <input placeholder="Enter additional notes" name="notes" defaultValue={String(item?.notes ?? '')} />
               </label>
               </div>
               <div className="registry-actions-row registry-span-full">
                 <button className="governance-action" type="button" onClick={() => sacramentStep > 0 ? (setError(''), setSacramentStep(sacramentStep - 1)) : setMode(null)}>{sacramentStep > 0 ? 'Back' : 'Cancel'}</button>
                 {sacramentStep < 2
                   ? <button className="governance-primary" type="button" onClick={() => goToSacramentStep(sacramentStep + 1)}>Continue</button>
-                  : <button className="governance-primary" disabled={busy}>Save entry</button>}
+                  : <button className="governance-primary" disabled={busy}>{mode === 'sacramentEdit' ? 'Save changes' : 'Save entry'}</button>}
               </div>
             </form></RegistryFloatingForm>
           )}
@@ -1095,12 +1328,17 @@ export function ParishRegistryWorkspace({ accessToken, permissions }: Props) {
 
           {mode === 'householdList' && item && (
             <RegistryFloatingForm section="Households" mode="edit" size="compact" title={`Household members (${history.length})`} description={`Members currently linked to ${String(item.name ?? item.householdNumber ?? 'this household')}.`} contextDescription="Review the people linked to this household." navSections={["Members"]} busy={busy} error={error} onClose={() => setMode(null)}>
-            <div className="governance-form">
-              <div className="registry-span-full">
+            <div className="governance-form registry-household-members">
+              <div className="registry-span-full registry-member-list">
                 {history.map((entry) => (
-                  <p key={entry.id}>
-                    {personName(entry.personId)} · {enumLabel(entry.relationship, RELATIONSHIP_LABELS)}
-                  </p>
+                  <article key={String(entry.id)} className="registry-member-row">
+                    <span className="registry-member-avatar" aria-hidden="true">{String(personName(entry.personId)).trim().charAt(0).toUpperCase() || '?'}</span>
+                    <div className="registry-member-info">
+                      <strong>{personName(entry.personId)}</strong>
+                      <span>{enumLabel(entry.relationship, RELATIONSHIP_LABELS)}</span>
+                    </div>
+                    {canDelete && <button type="button" className="governance-action is-destructive" disabled={busy} onClick={() => void removeHouseholdMember(String(entry.id))}>Remove</button>}
+                  </article>
                 ))}
                 {!history.length && <p className="governance-muted">No household members listed.</p>}
               </div>
@@ -1143,15 +1381,18 @@ export function ParishRegistryWorkspace({ accessToken, permissions }: Props) {
                             <button type="button" role="menuitem" onClick={event => { event.currentTarget.closest('details')?.removeAttribute('open'); open('history', row); }}>History</button>
                             {canEdit && <button type="button" role="menuitem" onClick={event => { event.currentTarget.closest('details')?.removeAttribute('open'); open('status', row); }}>Status</button>}
                             {canEdit && <button type="button" role="menuitem" onClick={event => { event.currentTarget.closest('details')?.removeAttribute('open'); open('unit', row); }}>Associate unit</button>}
+                            {canDelete && <button type="button" role="menuitem" className="is-destructive" onClick={event => { event.currentTarget.closest('details')?.removeAttribute('open'); runDelete(`memberships/${String(row.id)}`, `Delete the registration for ${personName(row.personId)}${row.memberNumber ? ` (${String(row.memberNumber)})` : ''}? This removes their status and unit history, their family link, and the person from the registry (kept only if they have baptism or marriage records). This cannot be undone.`); }}>Delete</button>}
                           </>}
                           {selected.id === 'households' && <>
                             <button type="button" role="menuitem" onClick={event => { event.currentTarget.closest('details')?.removeAttribute('open'); open('householdList', row); }}>Members</button>
                             {canEdit && <button type="button" role="menuitem" onClick={event => { event.currentTarget.closest('details')?.removeAttribute('open'); open('edit', row); }}>Edit</button>}
                             {canCreate && <button type="button" role="menuitem" onClick={event => { event.currentTarget.closest('details')?.removeAttribute('open'); open('householdMember', row); }}>Add member</button>}
+                            {canDelete && <button type="button" role="menuitem" className="is-destructive" onClick={event => { event.currentTarget.closest('details')?.removeAttribute('open'); runDelete(`households/${String(row.id)}`, `Delete household ${String(row.householdNumber ?? '')}${row.name ? ` — ${String(row.name)}` : ''}? Linked members will be removed from this household. This cannot be undone.`); }}>Delete</button>}
                           </>}
                           {selected.id === 'sacraments' && <>
                             <button type="button" role="menuitem" onClick={event => { event.currentTarget.closest('details')?.removeAttribute('open'); open('sacramentDetail', row); }}>Details</button>
-                            {canCreate && <button type="button" role="menuitem" onClick={event => { event.currentTarget.closest('details')?.removeAttribute('open'); open('new', { id: row.id, correctsEntryId: row.id, entryNumber: row.entryNumber, type: row.type, personId: row.personId, relatedPersonId: row.relatedPersonId, householdId: row.householdId }); }}>Edit</button>}
+                            {canEdit && <button type="button" role="menuitem" onClick={event => { event.currentTarget.closest('details')?.removeAttribute('open'); open('sacramentEdit', row); }}>Edit</button>}
+                            {canDelete && <button type="button" role="menuitem" className="is-destructive" onClick={event => { event.currentTarget.closest('details')?.removeAttribute('open'); runDelete(`sacraments/${String(row.id)}`, `Delete entry ${String(row.entryNumber ?? '')}? If this is the person's last record they are also removed from the family and member lists. This cannot be undone.`); }}>Delete</button>}
                           </>}
                         </div>
                       </details>
