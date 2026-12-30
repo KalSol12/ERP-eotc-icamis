@@ -103,7 +103,9 @@ export function useDebouncedValue<T>(value: T, delay = 300): T {
 
 export function toCsv(columns: string[], rows: string[][]): string {
   const escape = (cell: string) => {
-    const text = cell ?? '';
+    let text = cell ?? '';
+    // Spreadsheet apps treat these leading characters as formulas; prefix so exported names stay text.
+    if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
     return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
   };
   return [columns, ...rows].map((row) => row.map(escape).join(',')).join('\r\n');

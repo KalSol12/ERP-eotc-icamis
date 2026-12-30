@@ -1,6 +1,6 @@
 using System.Globalization;
-using System.Net.Mail;
 using System.Text.Json;
+using System.Net.Mail;
 using EotcIcamis.Core.Abstractions;
 using EotcIcamis.Core.Access;
 using EotcIcamis.Identity.Domain;
@@ -589,7 +589,7 @@ public static class ParishRegistryWorkspaceEndpoints
             await audit.WriteAsync(new AuditRecord(
                 "Created", "ParishMembership", membership.Id.ToString(), churchId, user.UserId, user.UserName,
                 null,
-                JsonSerializer.Serialize(new
+                ParishRegistryAuditJson.Serialize(new
                 {
                     memberNumber = membership.MemberNumber,
                     fullName,
@@ -602,7 +602,7 @@ public static class ParishRegistryWorkspaceEndpoints
                 await audit.WriteAsync(new AuditRecord(
                     "Created", "Person", person.Id.ToString(), churchId, user.UserId, user.UserName,
                     null,
-                    JsonSerializer.Serialize(new { fullName, phone })), ct);
+                    ParishRegistryAuditJson.Serialize(new { fullName, phone })), ct);
             }
 
             if (baptismEntry is not null)
@@ -610,7 +610,7 @@ public static class ParishRegistryWorkspaceEndpoints
                 await audit.WriteAsync(new AuditRecord(
                     "Created", "SacramentRegisterEntry", baptismEntry.Id.ToString(), churchId, user.UserId, user.UserName,
                     null,
-                    JsonSerializer.Serialize(new
+                    ParishRegistryAuditJson.Serialize(new
                     {
                         entryNumber = baptismEntry.EntryNumber,
                         type = baptismEntry.Type.ToString(),
@@ -740,7 +740,7 @@ public static class ParishRegistryWorkspaceEndpoints
                 .Where(a => entityIds.Contains(a.EntityId))
                 .OrderByDescending(a => a.OccurredAtUtc)
                 .Take(40)
-                .Select(a => new { a.Id, a.Action, a.EntityName, a.ActorUserName, a.OldValues, a.NewValues, a.OccurredAtUtc })
+                .Select(a => new { a.Id, a.Action, a.EntityName, a.ActorUserName, a.NewValues, a.OccurredAtUtc })
                 .ToListAsync(ct);
             var activity = auditRows
                 .Select(a => new MemberActivityDto(
@@ -749,18 +749,30 @@ public static class ParishRegistryWorkspaceEndpoints
                     a.OccurredAtUtc))
                 .ToList();
 
-            // Confessor changes are stored on the profile audit entries; rebuild the assignment history from them.
-            var confessorHistory = auditRows
-                .Where(a => a.EntityName == "ParishMemberProfile" && a.Action.StartsWith("Confessor", StringComparison.Ordinal))
-                .OrderByDescending(a => a.OccurredAtUtc)
-                .Select(a =>
-                {
-                    var change = ParishRegistryInsights.ReadConfessorChange(a.OldValues, a.NewValues);
-                    return new ConfessorHistoryItemDto(
-                        a.Id, a.Action, change.FromName, change.FromPersonId, change.ToName, change.ToPersonId,
-                        a.ActorUserName, a.OccurredAtUtc);
-                })
-                .ToList();
+            // Confessor changes are stored on the profile audit entries as append-only history. They are
+            // queried separately from the recent-activity window so older assignments are never cut off.
+            var confessorHistory = new List<ConfessorHistoryItemDto>();
+            if (profile is not null)
+            {
+                var profileIdText = profile.Id.ToString();
+                var confessorRows = await auditDb.AuditEntries.AsNoTracking()
+                    .Where(a => a.EntityId == profileIdText
+                        && a.EntityName == "ParishMemberProfile"
+                        && a.Action.StartsWith("Confessor"))
+                    .OrderByDescending(a => a.OccurredAtUtc)
+                    .Take(50)
+                    .Select(a => new { a.Id, a.Action, a.ActorUserName, a.OldValues, a.NewValues, a.OccurredAtUtc })
+                    .ToListAsync(ct);
+                confessorHistory = confessorRows
+                    .Select(a =>
+                    {
+                        var change = ParishRegistryInsights.ReadConfessorChange(a.OldValues, a.NewValues);
+                        return new ConfessorHistoryItemDto(
+                            a.Id, a.Action, change.FromName, change.FromPersonId, change.ToName, change.ToPersonId,
+                            a.ActorUserName, a.OccurredAtUtc);
+                    })
+                    .ToList();
+            }
 
             var memberItem = ParishWorkspaceSupport.ToDirectoryItem(
                 membership, person, household, terms.Any(t => t.EndDate is null), calendar, today);
@@ -804,6 +816,7 @@ public static class ParishRegistryWorkspaceEndpoints
             ParishRegistryDbContext db,
             IdentityDbContext identityDb,
             ICurrentUser user,
+            IClock clock,
             IAuditLog audit,
             CancellationToken ct) =>
         {
@@ -811,6 +824,12 @@ public static class ParishRegistryWorkspaceEndpoints
                 || !OptionalText(r.Phone, 50) || !OptionalText(r.Email, 256) || !ValidEmail(r.Email))
             {
                 return Invalid("Check the personal details and try again.");
+            }
+
+            var today = DateOnly.FromDateTime(clock.UtcNow.UtcDateTime);
+            if (r.DateOfBirth is { } dobCheck && (dobCheck > today || dobCheck.Year < 1900))
+            {
+                return Invalid("Enter a valid date of birth.");
             }
 
             await LockWrites(db, ct);
@@ -826,7 +845,7 @@ public static class ParishRegistryWorkspaceEndpoints
                 return Invalid("The person record for this membership was not found.");
             }
 
-            var oldValues = JsonSerializer.Serialize(new
+            var oldValues = ParishRegistryAuditJson.Serialize(new
             {
                 fullName = person.FullName,
                 fullNameAm = person.FullNameAm,
@@ -850,10 +869,24 @@ public static class ParishRegistryWorkspaceEndpoints
 
             await identityDb.SaveChangesAsync(ct);
 
+            // Profiles keep a copy of the confessor's name; refresh it when that person's name changes.
+            var confessorProfiles = await db.MemberProfiles
+                .Where(p => p.ConfessorPersonId == person.Id)
+                .ToListAsync(ct);
+            if (confessorProfiles.Count > 0)
+            {
+                foreach (var confessorProfile in confessorProfiles)
+                {
+                    confessorProfile.ConfessorName = person.FullName;
+                }
+
+                await db.SaveChangesAsync(ct);
+            }
+
             await audit.WriteAsync(new AuditRecord(
                 "Updated", "Person", person.Id.ToString(), user.ChurchId, user.UserId, user.UserName,
                 oldValues,
-                JsonSerializer.Serialize(new
+                ParishRegistryAuditJson.Serialize(new
                 {
                     fullName = person.FullName,
                     fullNameAm = person.FullNameAm,
@@ -1007,8 +1040,8 @@ public static class ParishRegistryWorkspaceEndpoints
                 : "ConfessorCleared";
             await audit.WriteAsync(new AuditRecord(
                 action, "ParishMemberProfile", profile.Id.ToString(), user.ChurchId, user.UserId, user.UserName,
-                JsonSerializer.Serialize(new { confessorPersonId = oldPersonId, confessorName = oldName }),
-                JsonSerializer.Serialize(new { confessorPersonId = newPersonId, confessorName = newName })
+                ParishRegistryAuditJson.Serialize(new { confessorPersonId = oldPersonId, confessorName = oldName }),
+                ParishRegistryAuditJson.Serialize(new { confessorPersonId = newPersonId, confessorName = newName })
                 ), ct);
 
             return Results.NoContent();
@@ -1101,8 +1134,8 @@ public static class ParishRegistryWorkspaceEndpoints
             await db.SaveChangesAsync(ct);
             await audit.WriteAsync(new AuditRecord(
                 "Updated", "HouseholdMember", member.Id.ToString(), user.ChurchId, user.UserId, user.UserName,
-                JsonSerializer.Serialize(new { relationship = oldRelationship.ToString() }),
-                JsonSerializer.Serialize(new { relationship = r.Relationship.ToString() })
+                ParishRegistryAuditJson.Serialize(new { relationship = oldRelationship.ToString() }),
+                ParishRegistryAuditJson.Serialize(new { relationship = r.Relationship.ToString() })
                 ), ct);
             return Results.NoContent();
         }).RequirePermission(WellKnownPages.ParishHouseholds, PermissionAction.Edit);
@@ -1140,7 +1173,7 @@ public static class ParishRegistryWorkspaceEndpoints
             await db.SaveChangesAsync(ct);
             await audit.WriteAsync(new AuditRecord(
                 "Removed", "HouseholdMember", member.Id.ToString(), user.ChurchId, user.UserId, user.UserName,
-                JsonSerializer.Serialize(new { householdId = id, personId = member.PersonId, relationship = member.Relationship.ToString() }),
+                ParishRegistryAuditJson.Serialize(new { householdId = id, personId = member.PersonId, relationship = member.Relationship.ToString() }),
                 null
                 ), ct);
 

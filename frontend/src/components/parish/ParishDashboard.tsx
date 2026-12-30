@@ -221,7 +221,7 @@ export function ParishDashboard({ accessToken, canRegister, onOpenMember, onNavi
           ) : (
             <ul className="pp-timeline">
               {data.recentStatusChanges.map((item) => (
-                <li key={`${item.membershipId}-${item.effectiveDate}-${item.status}`}>
+                <li key={`${item.membershipId}-${item.effectiveDate}-${item.status}-${item.recordedAtUtc}`}>
                   <button type="button" className="pp-timeline-link" onClick={() => onOpenMember(item.membershipId)}>
                     <span className="pp-timeline-main">
                       <strong>{item.fullName}</strong>

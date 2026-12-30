@@ -30,7 +30,6 @@ type Props = {
   onFocusHandled?: () => void;
   onRegisterHandled?: () => void;
   onSaved: (notice: string) => void;
-  onOpenMember?: (membershipId: string) => void;
   onNavigate: (section: SectionId, filter?: string) => void;
 };
 
@@ -38,7 +37,7 @@ const PAGE_SIZES = [10, 25, 50];
 
 export function ParishMembers({
   accessToken, permissions, revision, initialFilter, focusMembershipId, autoOpenRegister,
-  onFocusHandled, onRegisterHandled, onSaved, onOpenMember, onNavigate,
+  onFocusHandled, onRegisterHandled, onSaved, onNavigate,
 }: Props) {
   const canCreate = permissions.includes('registry.memberships:Create');
   const canEdit = permissions.includes('registry.memberships:Edit');

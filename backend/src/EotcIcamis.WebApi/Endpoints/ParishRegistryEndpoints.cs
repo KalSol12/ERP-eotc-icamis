@@ -1,4 +1,3 @@
-using System.Text.Json;
 using EotcIcamis.Core.Abstractions;
 using EotcIcamis.Core.Access;
 using EotcIcamis.Infrastructure.Persistence;
@@ -386,8 +385,8 @@ public static class ParishRegistryEndpoints
             await db.SaveChangesAsync(ct);
             await audit.WriteAsync(new AuditRecord(
                 "StatusChanged", "ParishMembership", item.Id.ToString(), user.ChurchId, user.UserId, user.UserName,
-                JsonSerializer.Serialize(new { status = previousStatus.ToString() }),
-                JsonSerializer.Serialize(new { status = r.Status.ToString(), effectiveDate = effectiveDate.ToString("yyyy-MM-dd"), reason = string.IsNullOrWhiteSpace(r.Reason) ? null : r.Reason.Trim() })
+                ParishRegistryAuditJson.Serialize(new { status = previousStatus.ToString() }),
+                ParishRegistryAuditJson.Serialize(new { status = r.Status.ToString(), effectiveDate = effectiveDate.ToString("yyyy-MM-dd"), reason = string.IsNullOrWhiteSpace(r.Reason) ? null : r.Reason.Trim() })
                 ), ct);
             return Results.NoContent();
         }).RequirePermission(WellKnownPages.ParishMemberships, PermissionAction.Edit);
