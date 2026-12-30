@@ -123,7 +123,8 @@ public sealed record HouseholdResponse(
     string? Kebele,
     string? Phone,
     bool IsActive,
-    int MemberCount);
+    int MemberCount,
+    string? HeadName = null);
 
 public sealed record SacramentEntryResponse(
     Guid Id,
@@ -148,7 +149,9 @@ public sealed record SacramentEntryResponse(
     BaptismRegisterDetail? BaptismDetail,
     ConvertBaptismRegisterDetail? ConvertBaptismDetail,
     MarriageRegisterDetail? MarriageDetail,
-    DeathBurialRegisterDetail? DeathBurialDetail);
+    DeathBurialRegisterDetail? DeathBurialDetail,
+    string? PersonName = null,
+    string? RelatedPersonName = null);
 
 public static class ParishRegistryHelpers
 {
@@ -192,12 +195,27 @@ public static class ParishRegistryHelpers
         return (true, resolved, null);
     }
 
+    public static Task<(bool Ok, string? Number, string? Error, int StatusCode)> ReserveNumberAsync(
+        Guid churchId,
+        string documentType,
+        DateOnly referenceDate,
+        PlatformDbContext platformDb,
+        INumberSequenceService sequences,
+        CancellationToken ct) =>
+        ReserveNumberAsync(churchId, documentType, referenceDate, platformDb, sequences, null, ct);
+
+    /// <summary>
+    /// Reserves the next document number. A sequence restarts at 1 for every fiscal period, so a number
+    /// issued in an earlier period can already be in use; <paramref name="isNumberTaken"/> lets the
+    /// caller skip those numbers instead of failing on the unique constraint.
+    /// </summary>
     public static async Task<(bool Ok, string? Number, string? Error, int StatusCode)> ReserveNumberAsync(
         Guid churchId,
         string documentType,
         DateOnly referenceDate,
         PlatformDbContext platformDb,
         INumberSequenceService sequences,
+        Func<string, Task<bool>>? isNumberTaken,
         CancellationToken ct)
     {
         var period = await platformDb.FiscalPeriods
@@ -222,8 +240,17 @@ public static class ParishRegistryHelpers
             await sequences.ConfigureAsync(churchId, documentType, period.Id, ParishDocumentTypes.PrefixFor(documentType), 4, 1, ct);
         }
 
-        var number = await sequences.NextAsync(churchId, documentType, period.Id, ct);
-        return (true, number, null, 200);
+        const int maxAttempts = 1000;
+        for (var attempt = 0; attempt < maxAttempts; attempt++)
+        {
+            var number = await sequences.NextAsync(churchId, documentType, period.Id, ct);
+            if (isNumberTaken is null || !await isNumberTaken(number))
+            {
+                return (true, number, null, 200);
+            }
+        }
+
+        return (false, null, $"No free {documentType} number could be reserved in fiscal period '{period.Name}'. Check the document sequence in the Platform module.", 409);
     }
 
     public static string NormalizeGender(string? raw)

@@ -35,8 +35,8 @@ public static class ParishRegistryEndpoints
         MemberProfileInput? Profile = null,
         HouseholdRelationship? HouseholdRelationship = null);
 
-    public sealed record UpdateMembershipRequest(Guid? HouseholdId, string MemberNumber, string? Notes, HouseholdRelationship? HouseholdRelationship = null);
-    public sealed record ChangeStatusRequest(MembershipStatus Status, DateOnly EffectiveDate, DualDateInput? EffectiveDateInput = null);
+    public sealed record UpdateMembershipRequest(Guid? HouseholdId, string MemberNumber, string? Notes);
+    public sealed record ChangeStatusRequest(MembershipStatus Status, DateOnly EffectiveDate, DualDateInput? EffectiveDateInput = null, string? Reason = null);
     public sealed record HouseholdMemberRequest(Guid PersonId, HouseholdRelationship Relationship);
     public sealed record UnitTermRequest(Guid OrganizationUnitId, DateOnly StartDate);
     public sealed record EndTermRequest(DateOnly EndDate);
@@ -106,14 +106,7 @@ public static class ParishRegistryEndpoints
     {
         var group = app.MapGroup("/api/parish-registry").WithTags("Parish Registry").RequireAuthorization();
 
-        group.MapGet("/people", async (ParishRegistryDbContext db, CancellationToken ct) =>
-        {
-            var people = await db.People.OrderBy(x => x.FullName).ToListAsync(ct);
-            return Results.Ok(people.Select(p => new { p.Id, p.Code, p.FullName, p.IsActive }));
-        }).RequirePermission(WellKnownPages.ParishMemberships, PermissionAction.View)
-          .WithSummary("List people registered by the Parish Registry.");
-
-        group.MapGet("/households", async (ParishRegistryDbContext db, CancellationToken ct) =>
+        group.MapGet("/households", async (ParishRegistryDbContext db, IdentityDbContext identityDb, CancellationToken ct) =>
         {
             var counts = await db.HouseholdMembers
                 .GroupBy(m => m.HouseholdId)
@@ -121,10 +114,24 @@ public static class ParishRegistryEndpoints
                 .ToDictionaryAsync(x => x.HouseholdId, x => x.Count, ct);
 
             var households = await db.Households.OrderBy(x => x.HouseholdNumber).ToListAsync(ct);
+            // Resolve head names inside the registry module so households do not need Identity's people permission.
+            var headIds = households
+                .Where(h => h.HeadOfHouseholdPersonId is not null)
+                .Select(h => h.HeadOfHouseholdPersonId!.Value)
+                .Distinct()
+                .ToList();
+            var headNames = headIds.Count == 0
+                ? new Dictionary<Guid, string>()
+                : await identityDb.People
+                    .Where(p => headIds.Contains(p.Id))
+                    .Select(p => new { p.Id, p.FullName })
+                    .ToDictionaryAsync(p => p.Id, p => p.FullName, ct);
+
             return Results.Ok(households.Select(h => new HouseholdResponse(
                 h.Id, h.HouseholdNumber, h.Name, h.HeadOfHouseholdPersonId,
                 h.Address, h.City, h.SubCity, h.Kebele, h.Phone, h.IsActive,
-                counts.GetValueOrDefault(h.Id, 0))));
+                counts.GetValueOrDefault(h.Id, 0),
+                h.HeadOfHouseholdPersonId is { } headId ? headNames.GetValueOrDefault(headId) : null)));
         }).RequirePermission(WellKnownPages.ParishHouseholds, PermissionAction.View);
 
         group.MapPost("/households", async (
@@ -148,7 +155,8 @@ public static class ParishRegistryEndpoints
             if (number is null)
             {
                 var numRes = await ParishRegistryHelpers.ReserveNumberAsync(
-                    churchId, ParishDocumentTypes.Household, DateOnly.FromDateTime(DateTime.UtcNow), platformDb, sequences, ct);
+                    churchId, ParishDocumentTypes.Household, DateOnly.FromDateTime(DateTime.UtcNow), platformDb, sequences,
+                    async number => await db.Households.AnyAsync(x => x.HouseholdNumber == number, ct), ct);
                 if (!numRes.Ok) return Results.Problem(detail: numRes.Error, statusCode: numRes.StatusCode);
                 number = numRes.Number!;
             }
@@ -246,17 +254,19 @@ public static class ParishRegistryEndpoints
             await LockWrites(db, ct);
             if (!await db.Households.AnyAsync(x => x.Id == id && x.IsActive, ct) || !await PersonExistsAsync(db, r.PersonId, ct))
                 return Invalid("Household or person not found.");
-            // One person belongs to exactly one household, so a member cannot be registered twice or moved by a
-            // second registration (Family 1 then Family 2).
-            var registered = await db.HouseholdMembers.FirstOrDefaultAsync(x => x.PersonId == r.PersonId, ct);
-            if (registered is not null)
-            {
-                return registered.HouseholdId == id
-                    ? Results.Conflict("This person is already registered in this household.")
-                    : Results.Conflict("This person is already registered in another household. One person can belong to only one household.");
-            }
+            if (await db.HouseholdMembers.AnyAsync(x => x.HouseholdId == id && x.PersonId == r.PersonId, ct))
+                return Results.Conflict("This person is already in the household.");
+            // A person belongs to one household at a time; older links would make the roster ambiguous.
+            if (await db.HouseholdMembers.AnyAsync(x => x.PersonId == r.PersonId, ct))
+                return Results.Conflict("This person is already assigned to another household. Remove them from that household first.");
             var item = new HouseholdMember { HouseholdId = id, PersonId = r.PersonId, Relationship = r.Relationship };
             db.HouseholdMembers.Add(item);
+            // Keep the active membership's household link consistent with the roster entry.
+            var activeMembership = await db.Memberships.FirstOrDefaultAsync(x => x.PersonId == r.PersonId && x.Status == MembershipStatus.Active, ct);
+            if (activeMembership is not null && activeMembership.HouseholdId is null)
+            {
+                activeMembership.HouseholdId = id;
+            }
             await db.SaveChangesAsync(ct);
             return Results.Created($"/api/parish-registry/households/{id}/members/{item.Id}", item);
         }).RequirePermission(WellKnownPages.ParishHouseholds, PermissionAction.Create);
@@ -351,7 +361,8 @@ public static class ParishRegistryEndpoints
             if (memberNumber is null)
             {
                 var numRes = await ParishRegistryHelpers.ReserveNumberAsync(
-                    churchId, ParishDocumentTypes.Member, joinedDate, platformDb, sequences, ct);
+                    churchId, ParishDocumentTypes.Member, joinedDate, platformDb, sequences,
+                    async number => await db.Memberships.AnyAsync(x => x.MemberNumber == number, ct), ct);
                 if (!numRes.Ok) return Results.Problem(detail: numRes.Error, statusCode: numRes.StatusCode);
                 memberNumber = numRes.Number!;
             }
@@ -420,8 +431,9 @@ public static class ParishRegistryEndpoints
             db.MembershipStatusEntries.Add(new MembershipStatusEntry
             {
                 MembershipId = item.Id,
-                Status = r.Status,
-                EffectiveDate = r.Status == MembershipStatus.Active ? item.JoinedDate : item.EndedDate!.Value,
+                Status = item.Status,
+                EffectiveDate = item.Status == MembershipStatus.Active ? item.JoinedDate : item.EndedDate!.Value,
+                Reason = "Initial registration",
             });
             await SyncHouseholdMembershipAsync(db, personId, r.HouseholdId, r.HouseholdRelationship, ct);
 
@@ -443,46 +455,13 @@ public static class ParishRegistryEndpoints
             return Results.NoContent();
         }).RequirePermission(WellKnownPages.ParishMemberships, PermissionAction.Edit);
 
-        group.MapDelete("/memberships/{id:guid}", async (Guid id, ParishRegistryDbContext db, CancellationToken ct) =>
-        {
-            await LockWrites(db, ct);
-            var item = await db.Memberships.FirstOrDefaultAsync(x => x.Id == id, ct);
-            if (item is null) return Results.NotFound();
-
-            // Status entries and unit terms use Restrict foreign keys, so remove them with the registration.
-            db.MembershipStatusEntries.RemoveRange(await db.MembershipStatusEntries.Where(x => x.MembershipId == id).ToListAsync(ct));
-            db.MembershipUnitTerms.RemoveRange(await db.MembershipUnitTerms.Where(x => x.MembershipId == id).ToListAsync(ct));
-
-            // Once the person's last registration is gone they are no longer a parish member, so they are
-            // removed from every family roster and from the person picker as well.
-            var personId = item.PersonId;
-            var lastRegistration = !await db.Memberships.AnyAsync(x => x.Id != id && x.PersonId == personId, ct);
-            db.Memberships.Remove(item);
-
-            if (lastRegistration)
-            {
-                db.HouseholdMembers.RemoveRange(await db.HouseholdMembers.Where(x => x.PersonId == personId).ToListAsync(ct));
-                // Baptism and marriage registers are permanent records, so a person with sacrament history is kept.
-                if (!await db.SacramentEntries.AnyAsync(x => x.PersonId == personId, ct))
-                {
-                    foreach (var household in await db.Households.Where(x => x.HeadOfHouseholdPersonId == personId).ToListAsync(ct))
-                        household.HeadOfHouseholdPersonId = null;
-                    db.MemberProfiles.RemoveRange(await db.MemberProfiles.Where(x => x.PersonId == personId).ToListAsync(ct));
-                    db.People.RemoveRange(await db.People.Where(x => x.Id == personId).ToListAsync(ct));
-                }
-            }
-
-            await db.SaveChangesAsync(ct);
-            return Results.NoContent();
-        }).RequirePermission(WellKnownPages.ParishMemberships, PermissionAction.Delete)
-          .WithSummary("Delete a parish member registration along with its history, family link and person record.");
-
-        group.MapPut("/memberships/{id:guid}/status", async (Guid id, ChangeStatusRequest r, ParishRegistryDbContext db, IEthiopianCalendar calendar, CancellationToken ct) =>
+        group.MapPut("/memberships/{id:guid}/status", async (Guid id, ChangeStatusRequest r, ParishRegistryDbContext db, IEthiopianCalendar calendar, IAuditLog audit, ICurrentUser user, CancellationToken ct) =>
         {
             var (okDate, effectiveResolved, dateErr) = ParishRegistryHelpers.ResolveOptionalDate(
                 r.EffectiveDate == default ? null : r.EffectiveDate, r.EffectiveDateInput, calendar, "EffectiveDate");
             if (!Enum.IsDefined(r.Status) || !okDate || effectiveResolved is null)
                 return Invalid(dateErr ?? "Valid status and effective date required.");
+            if (!OptionalText(r.Reason, 500)) return Invalid("The status reason must be at most 500 characters.");
             var effectiveDate = effectiveResolved.Value;
 
             await LockWrites(db, ct);
@@ -494,9 +473,21 @@ public static class ParishRegistryEndpoints
             if (effectiveDate < lastDate || effectiveDate < item.JoinedDate) return Invalid("Status date precedes the current history.");
             if (r.Status == MembershipStatus.Active && await db.Memberships.AnyAsync(x => x.Id != id && x.PersonId == item.PersonId && x.Status == MembershipStatus.Active, ct))
                 return Results.Conflict("Another active registration exists.");
+            var previousStatus = item.Status;
             item.Status = r.Status; item.EndedDate = r.Status == MembershipStatus.Active ? null : effectiveDate;
-            db.MembershipStatusEntries.Add(new MembershipStatusEntry { MembershipId = id, Status = r.Status, EffectiveDate = effectiveDate });
+            db.MembershipStatusEntries.Add(new MembershipStatusEntry
+            {
+                MembershipId = id,
+                Status = r.Status,
+                EffectiveDate = effectiveDate,
+                Reason = string.IsNullOrWhiteSpace(r.Reason) ? null : r.Reason.Trim(),
+            });
             await db.SaveChangesAsync(ct);
+            await audit.WriteAsync(new AuditRecord(
+                "StatusChanged", "ParishMembership", item.Id.ToString(), user.ChurchId, user.UserId, user.UserName,
+                ParishRegistryAuditJson.Serialize(new { status = previousStatus.ToString() }),
+                ParishRegistryAuditJson.Serialize(new { status = r.Status.ToString(), effectiveDate = effectiveDate.ToString("yyyy-MM-dd"), reason = string.IsNullOrWhiteSpace(r.Reason) ? null : r.Reason.Trim() })
+                ), ct);
             return Results.NoContent();
         }).RequirePermission(WellKnownPages.ParishMemberships, PermissionAction.Edit);
 
@@ -532,7 +523,7 @@ public static class ParishRegistryEndpoints
             return Results.NoContent();
         }).RequirePermission(WellKnownPages.ParishMemberships, PermissionAction.Edit);
 
-        group.MapGet("/sacraments", async (ParishRegistryDbContext db, IEthiopianCalendar calendar, CancellationToken ct) =>
+        group.MapGet("/sacraments", async (ParishRegistryDbContext db, IdentityDbContext identityDb, IEthiopianCalendar calendar, CancellationToken ct) =>
         {
             var entries = await db.SacramentEntries.OrderByDescending(x => x.EventDate).ToListAsync(ct);
             var ids = entries.Select(e => e.Id).ToList();
@@ -540,6 +531,18 @@ public static class ParishRegistryEndpoints
             var converts = await db.ConvertBaptismDetails.Where(d => ids.Contains(d.SacramentEntryId)).ToDictionaryAsync(d => d.SacramentEntryId, ct);
             var marriages = await db.MarriageDetails.Where(d => ids.Contains(d.SacramentEntryId)).ToDictionaryAsync(d => d.SacramentEntryId, ct);
             var deaths = await db.DeathBurialDetails.Where(d => ids.Contains(d.SacramentEntryId)).ToDictionaryAsync(d => d.SacramentEntryId, ct);
+
+            // Resolve person names inside the registry module so the page does not need Identity's people permission.
+            var personIds = entries
+                .SelectMany(e => e.RelatedPersonId is { } related ? new[] { e.PersonId, related } : new[] { e.PersonId })
+                .Distinct()
+                .ToList();
+            var people = personIds.Count == 0
+                ? new Dictionary<Guid, string>()
+                : await identityDb.People
+                    .Where(p => personIds.Contains(p.Id))
+                    .Select(p => new { p.Id, p.FullName })
+                    .ToDictionaryAsync(p => p.Id, p => p.FullName, ct);
 
             return Results.Ok(entries.Select(e => new SacramentEntryResponse(
                 e.Id, e.EntryNumber, e.Type, e.PersonId, e.RelatedPersonId, e.HouseholdId,
@@ -550,7 +553,9 @@ public static class ParishRegistryEndpoints
                 baptisms.GetValueOrDefault(e.Id),
                 converts.GetValueOrDefault(e.Id),
                 marriages.GetValueOrDefault(e.Id),
-                deaths.GetValueOrDefault(e.Id))));
+                deaths.GetValueOrDefault(e.Id),
+                people.GetValueOrDefault(e.PersonId),
+                e.RelatedPersonId is { } relatedId ? people.GetValueOrDefault(relatedId) : null)));
         }).RequirePermission(WellKnownPages.ParishSacramentRegisters, PermissionAction.View);
 
         group.MapPost("/sacraments", async (
@@ -610,7 +615,8 @@ public static class ParishRegistryEndpoints
             if (entryNumber is null)
             {
                 var docType = ParishDocumentTypes.ForSacrament(r.Type);
-                var numRes = await ParishRegistryHelpers.ReserveNumberAsync(churchId, docType, eventDate, platformDb, sequences, ct);
+                var numRes = await ParishRegistryHelpers.ReserveNumberAsync(churchId, docType, eventDate, platformDb, sequences,
+                    async number => await db.SacramentEntries.AnyAsync(x => x.EntryNumber == number, ct), ct);
                 if (!numRes.Ok) return Results.Problem(detail: numRes.Error, statusCode: numRes.StatusCode);
                 entryNumber = numRes.Number!;
             }

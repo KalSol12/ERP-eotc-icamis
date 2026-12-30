@@ -33,6 +33,7 @@ public class ParishRegistryPostgresTests
         public required UnitOfWork Work { get; init; }
         public required ParishRegistryDbContext Registry { get; init; }
         public required OrganizationDbContext Organization { get; init; }
+        public required AuditDbContext Audit { get; init; }
         public required Church Church { get; init; }
 
         public static async Task<Fixture> CreateAsync()
@@ -47,11 +48,13 @@ public class ParishRegistryPostgresTests
             var church = new Church { Code = Guid.NewGuid().ToString("N"), Name = "Registry test parish" };
             var user = new TestUser(church.Id);
             var clock = new SystemClock();
+            var identity = new IdentityDbContext(new DbContextOptionsBuilder<IdentityDbContext>().UseNpgsql(work.Connection).Options, user, clock, work);
             var organization = new OrganizationDbContext(new DbContextOptionsBuilder<OrganizationDbContext>().UseNpgsql(work.Connection).Options, user, clock, work);
             var registry = new ParishRegistryDbContext(new DbContextOptionsBuilder<ParishRegistryDbContext>().UseNpgsql(work.Connection).Options, user, clock, work);
+            var audit = new AuditDbContext(new DbContextOptionsBuilder<AuditDbContext>().UseNpgsql(work.Connection).Options, user, clock, work);
             organization.Churches.Add(church);
             await organization.SaveChangesAsync();
-            return new Fixture { Work = work, Registry = registry, Organization = organization, Church = church };
+            return new Fixture { Work = work, Registry = registry, Identity = identity, Organization = organization, Audit = audit, Church = church };
         }
 
         public async ValueTask DisposeAsync()
@@ -59,6 +62,7 @@ public class ParishRegistryPostgresTests
             await Work.RollbackAsync();
             await Registry.DisposeAsync();
             await Organization.DisposeAsync();
+            await Audit.DisposeAsync();
             await Work.DisposeAsync();
         }
     }
@@ -84,6 +88,59 @@ public class ParishRegistryPostgresTests
         Assert.Equal(person.Id, (await f.Registry.Memberships.SingleAsync()).PersonId);
         Assert.Equal(2, await f.Registry.MembershipStatusEntries.CountAsync());
         Assert.Equal("Test Person", (await f.Registry.People.SingleAsync()).FullName);
+    }
+
+    [ParishPostgresFact]
+    public async Task MembershipStatusHistoryKeepsReason()
+    {
+        await using var f = await Fixture.CreateAsync();
+        var membership = new ParishMembership { PersonId = Guid.NewGuid(), MemberNumber = "M-REASON", JoinedDate = new DateOnly(2025, 1, 1) };
+        f.Registry.Memberships.Add(membership);
+        f.Registry.MembershipStatusEntries.Add(new MembershipStatusEntry
+        {
+            MembershipId = membership.Id,
+            Status = MembershipStatus.Active,
+            EffectiveDate = membership.JoinedDate,
+            Reason = "Initial registration",
+        });
+        await f.Registry.SaveChangesAsync();
+        membership.Status = MembershipStatus.Transferred;
+        membership.EndedDate = new DateOnly(2025, 6, 1);
+        f.Registry.MembershipStatusEntries.Add(new MembershipStatusEntry
+        {
+            MembershipId = membership.Id,
+            Status = MembershipStatus.Transferred,
+            EffectiveDate = membership.EndedDate.Value,
+            Reason = "Transferred to Debre Libanos parish",
+        });
+        await f.Registry.SaveChangesAsync();
+        f.Registry.ChangeTracker.Clear();
+        var history = await f.Registry.MembershipStatusEntries.OrderBy(x => x.EffectiveDate).ToListAsync();
+        Assert.Equal(2, history.Count);
+        Assert.Equal("Initial registration", history[0].Reason);
+        Assert.Equal("Transferred to Debre Libanos parish", history[1].Reason);
+    }
+
+    [ParishPostgresFact]
+    public async Task AuditSnapshotsWithAmharicTextAreAcceptedByJsonb()
+    {
+        await using var f = await Fixture.CreateAsync();
+        var entry = new EotcIcamis.Audit.Domain.AuditEntry
+        {
+            ChurchId = f.Church.Id,
+            Action = "Updated",
+            EntityName = "Person",
+            EntityId = Guid.NewGuid().ToString(),
+            OccurredAtUtc = DateTimeOffset.UtcNow,
+            OldValues = ParishRegistryAuditJson.Serialize(new { fullNameAm = "አበበ ከበደ ታደሰ", reason = "ንስሐ" }),
+            NewValues = ParishRegistryAuditJson.Serialize(new { fullNameAm = "አበበ ከበደ", note = "<script>አ" }),
+        };
+        f.Audit.AuditEntries.Add(entry);
+        await f.Audit.SaveChangesAsync();
+        f.Audit.ChangeTracker.Clear();
+        var stored = await f.Audit.AuditEntries.SingleAsync(x => x.Id == entry.Id);
+        Assert.Contains("አበበ ከበደ ታደሰ", stored.OldValues);
+        Assert.Contains("አበበ ከበደ", stored.NewValues);
     }
 
     [ParishPostgresFact]

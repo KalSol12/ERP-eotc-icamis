@@ -72,6 +72,7 @@ public sealed class MembershipStatusEntryConfiguration : IEntityTypeConfiguratio
     {
         builder.ToTable("membership_status_entries", ParishRegistryDbContext.Schema);
         builder.HasKey(x => x.Id);
+        builder.Property(x => x.Reason).HasMaxLength(500);
         builder.HasIndex(x => new { x.ChurchId, x.MembershipId, x.EffectiveDate });
         builder.HasOne<ParishMembership>().WithMany()
             .HasForeignKey(x => new { x.ChurchId, x.MembershipId })

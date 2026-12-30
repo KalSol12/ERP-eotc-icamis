@@ -109,7 +109,9 @@ async function request(path: string, init: RequestInit = {}, accessToken?: strin
     if (body) {
       try {
         const problem: unknown = JSON.parse(body);
-        if (typeof problem === 'object' && problem !== null) {
+        if (typeof problem === 'string' && problem.trim()) {
+          message = problem.trim();
+        } else if (typeof problem === 'object' && problem !== null) {
           const detail = 'detail' in problem ? problem.detail : undefined;
           const title = 'title' in problem ? problem.title : undefined;
           const errors = 'errors' in problem ? problem.errors : undefined;
@@ -268,6 +270,10 @@ export function getParishData<T>(path: string, accessToken: string): Promise<T> 
 
 export async function saveParishData(path: string, method: 'POST' | 'PUT', body: object, accessToken: string): Promise<void> {
   await request(`/parish-registry/${path}`, { method, body: JSON.stringify(body) }, accessToken);
+}
+
+export async function deleteParishData(path: string, accessToken: string): Promise<void> {
+  await request(`/parish-registry/${path}`, { method: 'DELETE' }, accessToken);
 }
 
 export type WorkbookSheetSummary = {
