@@ -70,4 +70,42 @@ public class ParishRegistryInsightsTests
         Assert.Equal("Seniors (60+)", ParishRegistryInsights.Label(ParishAgeGroup.Senior));
         Assert.Equal("Unknown", ParishRegistryInsights.Label(ParishAgeGroup.Unknown));
     }
+
+    [Fact]
+    public void ConfessorChangeIsReadFromAuditSnapshots()
+    {
+        const string oldJson = "{\"confessorPersonId\":\"11111111-1111-1111-1111-111111111111\",\"confessorName\":\"Melake Genet\"}";
+        const string newJson = "{\"confessorPersonId\":null,\"confessorName\":\"Abba Tesfaye\"}";
+
+        var change = ParishRegistryInsights.ReadConfessorChange(oldJson, newJson);
+
+        Assert.Equal("Melake Genet", change.FromName);
+        Assert.Equal(Guid.Parse("11111111-1111-1111-1111-111111111111"), change.FromPersonId);
+        Assert.Equal("Abba Tesfaye", change.ToName);
+        Assert.Null(change.ToPersonId);
+    }
+
+    [Fact]
+    public void ConfessorChangeHandlesInitialAssignmentClearingAndMalformedSnapshots()
+    {
+        var initial = ParishRegistryInsights.ReadConfessorChange(
+            null,
+            "{\"confessorPersonId\":\"22222222-2222-2222-2222-222222222222\",\"confessorName\":null}");
+        Assert.Null(initial.FromName);
+        Assert.Null(initial.FromPersonId);
+        Assert.Null(initial.ToName);
+        Assert.Equal(Guid.Parse("22222222-2222-2222-2222-222222222222"), initial.ToPersonId);
+
+        var cleared = ParishRegistryInsights.ReadConfessorChange(
+            "{\"confessorPersonId\":null,\"confessorName\":\"Abba Tesfaye\"}",
+            "{\"confessorPersonId\":null,\"confessorName\":null}");
+        Assert.Equal("Abba Tesfaye", cleared.FromName);
+        Assert.Null(cleared.ToName);
+
+        var malformed = ParishRegistryInsights.ReadConfessorChange("not json", "[]");
+        Assert.Null(malformed.FromName);
+        Assert.Null(malformed.FromPersonId);
+        Assert.Null(malformed.ToName);
+        Assert.Null(malformed.ToPersonId);
+    }
 }

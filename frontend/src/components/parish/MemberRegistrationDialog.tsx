@@ -55,6 +55,11 @@ export function MemberRegistrationDialog({ accessToken, households, initialHouse
       setError('A non-active membership needs an ended date on or after the joined date.');
       return;
     }
+    const baptismDate = value('baptismDate');
+    if (baptismDate && value('dateOfBirth') && baptismDate < value('dateOfBirth')) {
+      setError('The baptism date cannot precede the date of birth.');
+      return;
+    }
     const body = {
       personId: personId || null,
       fullName,
@@ -79,6 +84,9 @@ export function MemberRegistrationDialog({ accessToken, households, initialHouse
       subCity: value('subCity') || null,
       kebele: value('kebele') || null,
       secondaryPhone: value('secondaryPhone') || null,
+      baptismDate: baptismDate || null,
+      baptismLocation: value('baptismLocation') || null,
+      baptismOfficiant: value('baptismOfficiant') || null,
     };
     setBusy(true);
     setError('');
@@ -100,7 +108,7 @@ export function MemberRegistrationDialog({ accessToken, households, initialHouse
       title="Register parish member"
       description="Create the person record, parish membership and parish profile in one step."
       contextDescription="Registration reuses the shared person record, so the same person is never duplicated."
-      navSections={['Person details', 'Parish membership', 'Parish profile']}
+      navSections={['Person details', 'Parish membership', 'Parish profile', 'Baptism record']}
       busy={busy}
       error={error}
       onClose={onClose}
@@ -267,6 +275,24 @@ export function MemberRegistrationDialog({ accessToken, households, initialHouse
         <label className="governance-field">
           <span>Kebele (ቀበሌ)</span>
           <input name="kebele" maxLength={100} />
+        </label>
+
+        <div className="registry-form-section-heading registry-span-full" data-registry-section="3" tabIndex={-1}>
+          <h3>Baptism record (optional)</h3>
+          <p>When a baptism date is given, a baptism entry is added to the sacrament register together with this registration.</p>
+        </div>
+
+        <label className="governance-field">
+          <span>Baptism date</span>
+          <input name="baptismDate" type="date" />
+        </label>
+        <label className="governance-field">
+          <span>Church or location</span>
+          <input name="baptismLocation" maxLength={300} placeholder="Where the baptism took place" />
+        </label>
+        <label className="governance-field">
+          <span>Officiating clergy</span>
+          <input name="baptismOfficiant" maxLength={200} placeholder="e.g. Father Tesfaye" />
         </label>
 
         <div className="registry-actions-row registry-span-full">

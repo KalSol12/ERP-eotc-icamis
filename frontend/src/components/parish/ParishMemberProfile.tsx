@@ -308,7 +308,30 @@ export function ParishMemberProfile({ accessToken, membershipId, permissions, on
                   ) : (
                     <p className="governance-muted">No confessor has been recorded for this member.</p>
                   )}
-                  <p className="registry-hint">Confessor changes are kept in the activity history so previous assignments are never lost.</p>
+                  {overview.confessorHistory.length > 0 ? (
+                    <>
+                      <h4 className="pp-subheading">Confessor assignment history</h4>
+                      <ol className="pp-history">
+                        {overview.confessorHistory.map((entry) => {
+                          const from = entry.fromConfessorName ?? (entry.fromConfessorPersonId ? 'Linked person' : null);
+                          const to = entry.toConfessorName ?? (entry.action === 'ConfessorCleared' ? 'Assignment removed' : 'Linked person');
+                          return (
+                            <li key={entry.id}>
+                              <span className="pp-history-dot" aria-hidden="true" />
+                              <div>
+                                <strong>{from ? `${from} → ${to}` : `${to} assigned`}</strong>
+                                <small>
+                                  {entry.actorUserName ? `By ${entry.actorUserName} · ` : ''}
+                                  {formatDateTime(entry.occurredAtUtc)}
+                                </small>
+                              </div>
+                            </li>
+                          );
+                        })}
+                      </ol>
+                    </>
+                  ) : null}
+                  <p className="registry-hint">Confessor changes are kept in the assignment history and activity log so previous assignments are never lost.</p>
                 </section>
               ) : null}
 

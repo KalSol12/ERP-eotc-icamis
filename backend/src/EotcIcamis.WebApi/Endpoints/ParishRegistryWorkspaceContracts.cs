@@ -162,6 +162,16 @@ public sealed record MemberActivityDto(
     string? Summary,
     DateTimeOffset OccurredAtUtc);
 
+public sealed record ConfessorHistoryItemDto(
+    Guid Id,
+    string Action,
+    string? FromConfessorName,
+    Guid? FromConfessorPersonId,
+    string? ToConfessorName,
+    Guid? ToConfessorPersonId,
+    string? ActorUserName,
+    DateTimeOffset OccurredAtUtc);
+
 public sealed record MemberOverviewResponse(
     MemberDirectoryItem Member,
     PersonDetailDto? Person,
@@ -173,7 +183,8 @@ public sealed record MemberOverviewResponse(
     IReadOnlyList<MemberStatusHistoryDto> MembershipHistory,
     IReadOnlyList<MemberUnitAssignmentDto> UnitAssignments,
     IReadOnlyList<MemberRecordDto> OtherMemberships,
-    IReadOnlyList<MemberActivityDto> Activity);
+    IReadOnlyList<MemberActivityDto> Activity,
+    IReadOnlyList<ConfessorHistoryItemDto> ConfessorHistory);
 
 public sealed record RegisterMemberRequest(
     Guid? PersonId,
@@ -198,7 +209,10 @@ public sealed record RegisterMemberRequest(
     string? City,
     string? SubCity,
     string? Kebele,
-    string? SecondaryPhone);
+    string? SecondaryPhone,
+    DateOnly? BaptismDate = null,
+    string? BaptismLocation = null,
+    string? BaptismOfficiant = null);
 
 public sealed record RegisterMemberResult(Guid MembershipId, Guid PersonId, string MemberNumber, string FullName);
 

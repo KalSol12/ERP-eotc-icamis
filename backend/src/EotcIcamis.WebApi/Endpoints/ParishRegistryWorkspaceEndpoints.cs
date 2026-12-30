@@ -312,6 +312,7 @@ public static class ParishRegistryWorkspaceEndpoints
                 || !OptionalText(r.EducationLevel, 100) || !OptionalText(r.FieldOfStudy, 200)
                 || !OptionalText(r.Occupation, 200) || !OptionalText(r.City, 100) || !OptionalText(r.SubCity, 100)
                 || !OptionalText(r.Kebele, 100) || !OptionalText(r.SecondaryPhone, 50)
+                || !OptionalText(r.BaptismLocation, 300) || !OptionalText(r.BaptismOfficiant, 200)
                 || !Enum.IsDefined(r.MaritalStatus) || !Enum.IsDefined(r.Status) || !ValidEmail(r.Email))
             {
                 return Invalid("Check the member details and try again.");
@@ -325,6 +326,19 @@ public static class ParishRegistryWorkspaceEndpoints
             if (r.DateOfBirth is { } dob && (dob > today || dob.Year < 1900))
             {
                 return Invalid("Enter a valid date of birth.");
+            }
+
+            if (r.BaptismDate is { } baptismDateCheck)
+            {
+                if (baptismDateCheck > today)
+                {
+                    return Invalid("The baptism date cannot be in the future.");
+                }
+
+                if (r.DateOfBirth is { } birthCheck && baptismDateCheck < birthCheck)
+                {
+                    return Invalid("The baptism date cannot precede the date of birth.");
+                }
             }
 
             if (r.Status == MembershipStatus.Active)
@@ -532,6 +546,43 @@ public static class ParishRegistryWorkspaceEndpoints
             profile.Kebele = string.IsNullOrWhiteSpace(r.Kebele) ? profile.Kebele : r.Kebele.Trim();
             profile.SecondaryPhone = string.IsNullOrWhiteSpace(r.SecondaryPhone) ? profile.SecondaryPhone : r.SecondaryPhone.Trim();
 
+            SacramentRegisterEntry? baptismEntry = null;
+            if (r.BaptismDate is { } baptismDate)
+            {
+                var baptismNumber = await ParishRegistryHelpers.ReserveNumberAsync(
+                    churchId, ParishDocumentTypes.Baptism, baptismDate, platformDb, sequences,
+                    async number => await db.SacramentEntries.AnyAsync(x => x.EntryNumber == number, ct), ct);
+                if (!baptismNumber.Ok)
+                {
+                    return Results.Problem(detail: baptismNumber.Error, statusCode: baptismNumber.StatusCode);
+                }
+
+                baptismEntry = new SacramentRegisterEntry
+                {
+                    EntryNumber = baptismNumber.Number!,
+                    Type = SacramentType.Baptism,
+                    PersonId = person.Id,
+                    HouseholdId = r.HouseholdId,
+                    EventDate = baptismDate,
+                    Location = string.IsNullOrWhiteSpace(r.BaptismLocation) ? null : r.BaptismLocation.Trim(),
+                    Officiant = string.IsNullOrWhiteSpace(r.BaptismOfficiant) ? null : r.BaptismOfficiant.Trim(),
+                    ChristianName = string.IsNullOrWhiteSpace(r.ChristianName) ? null : r.ChristianName.Trim(),
+                    ConfessorPersonId = confessor?.Id,
+                    ConfessorName = confessor?.FullName,
+                    ContactPhone = phone,
+                    Notes = "Recorded with member registration",
+                };
+                db.SacramentEntries.Add(baptismEntry);
+                if (r.DateOfBirth is { } birthDateForBaptism)
+                {
+                    db.BaptismDetails.Add(new BaptismRegisterDetail
+                    {
+                        SacramentEntryId = baptismEntry.Id,
+                        BirthDate = birthDateForBaptism,
+                    });
+                }
+            }
+
             await identityDb.SaveChangesAsync(ct);
             await db.SaveChangesAsync(ct);
 
@@ -552,6 +603,20 @@ public static class ParishRegistryWorkspaceEndpoints
                     "Created", "Person", person.Id.ToString(), churchId, user.UserId, user.UserName,
                     null,
                     JsonSerializer.Serialize(new { fullName, phone })), ct);
+            }
+
+            if (baptismEntry is not null)
+            {
+                await audit.WriteAsync(new AuditRecord(
+                    "Created", "SacramentRegisterEntry", baptismEntry.Id.ToString(), churchId, user.UserId, user.UserName,
+                    null,
+                    JsonSerializer.Serialize(new
+                    {
+                        entryNumber = baptismEntry.EntryNumber,
+                        type = baptismEntry.Type.ToString(),
+                        eventDate = baptismEntry.EventDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                        recordedWithRegistration = true,
+                    })), ct);
             }
 
             return Results.Created(
@@ -675,13 +740,26 @@ public static class ParishRegistryWorkspaceEndpoints
                 .Where(a => entityIds.Contains(a.EntityId))
                 .OrderByDescending(a => a.OccurredAtUtc)
                 .Take(40)
-                .Select(a => new { a.Id, a.Action, a.EntityName, a.ActorUserName, a.NewValues, a.OccurredAtUtc })
+                .Select(a => new { a.Id, a.Action, a.EntityName, a.ActorUserName, a.OldValues, a.NewValues, a.OccurredAtUtc })
                 .ToListAsync(ct);
             var activity = auditRows
                 .Select(a => new MemberActivityDto(
                     a.Id, a.Action, a.EntityName, a.ActorUserName,
                     ParishWorkspaceSupport.BuildActivitySummary(a.EntityName, a.Action, a.NewValues),
                     a.OccurredAtUtc))
+                .ToList();
+
+            // Confessor changes are stored on the profile audit entries; rebuild the assignment history from them.
+            var confessorHistory = auditRows
+                .Where(a => a.EntityName == "ParishMemberProfile" && a.Action.StartsWith("Confessor", StringComparison.Ordinal))
+                .OrderByDescending(a => a.OccurredAtUtc)
+                .Select(a =>
+                {
+                    var change = ParishRegistryInsights.ReadConfessorChange(a.OldValues, a.NewValues);
+                    return new ConfessorHistoryItemDto(
+                        a.Id, a.Action, change.FromName, change.FromPersonId, change.ToName, change.ToPersonId,
+                        a.ActorUserName, a.OccurredAtUtc);
+                })
                 .ToList();
 
             var memberItem = ParishWorkspaceSupport.ToDirectoryItem(
@@ -716,7 +794,8 @@ public static class ParishRegistryWorkspaceEndpoints
                 }).ToList(),
                 OtherMemberships: otherMemberships.Select(m => new MemberRecordDto(
                     m.Id, m.MemberNumber, m.Status, m.JoinedDate, m.EndedDate)).ToList(),
-                Activity: activity));
+                Activity: activity,
+                ConfessorHistory: confessorHistory));
         }).RequirePermission(WellKnownPages.ParishMemberships, PermissionAction.View);
 
         group.MapPut("/members/{membershipId:guid}/person", async (

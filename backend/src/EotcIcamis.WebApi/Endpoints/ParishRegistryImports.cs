@@ -269,7 +269,8 @@ public static class ParishRegistryImports
             var memberNo = suppliedMemberNo;
             if (memberNo is null)
             {
-                var numRes = await ParishRegistryHelpers.ReserveNumberAsync(churchId, ParishDocumentTypes.Member, today, platformDb, sequences, ct);
+                var numRes = await ParishRegistryHelpers.ReserveNumberAsync(churchId, ParishDocumentTypes.Member, today, platformDb, sequences,
+                    async number => await registryDb.Memberships.AnyAsync(x => x.MemberNumber == number, ct), ct);
                 if (!numRes.Ok)
                 {
                     errors.Add(new(rowNum, "MemberNumber", "NUMBER_SEQUENCE", numRes.Error!));
@@ -400,7 +401,8 @@ public static class ParishRegistryImports
             var entryNo = Clean(r.EntryNumber);
             if (entryNo is null)
             {
-                var numRes = await ParishRegistryHelpers.ReserveNumberAsync(churchId, ParishDocumentTypes.Baptism, eventDate, platformDb, sequences, ct);
+                var numRes = await ParishRegistryHelpers.ReserveNumberAsync(churchId, ParishDocumentTypes.Baptism, eventDate, platformDb, sequences,
+                    async number => await registryDb.SacramentEntries.AnyAsync(x => x.EntryNumber == number, ct), ct);
                 if (!numRes.Ok) return Results.Problem(detail: numRes.Error, statusCode: numRes.StatusCode);
                 entryNo = numRes.Number!;
             }
@@ -512,7 +514,8 @@ public static class ParishRegistryImports
             var entryNo = Clean(r.EntryNumber);
             if (entryNo is null)
             {
-                var numRes = await ParishRegistryHelpers.ReserveNumberAsync(churchId, ParishDocumentTypes.ConvertBaptism, eventDate, platformDb, sequences, ct);
+                var numRes = await ParishRegistryHelpers.ReserveNumberAsync(churchId, ParishDocumentTypes.ConvertBaptism, eventDate, platformDb, sequences,
+                    async number => await registryDb.SacramentEntries.AnyAsync(x => x.EntryNumber == number, ct), ct);
                 if (!numRes.Ok) return Results.Problem(detail: numRes.Error, statusCode: numRes.StatusCode);
                 entryNo = numRes.Number!;
             }
@@ -626,7 +629,8 @@ public static class ParishRegistryImports
             var entryNo = Clean(r.EntryNumber);
             if (entryNo is null)
             {
-                var numRes = await ParishRegistryHelpers.ReserveNumberAsync(churchId, ParishDocumentTypes.Marriage, eventDate, platformDb, sequences, ct);
+                var numRes = await ParishRegistryHelpers.ReserveNumberAsync(churchId, ParishDocumentTypes.Marriage, eventDate, platformDb, sequences,
+                    async number => await registryDb.SacramentEntries.AnyAsync(x => x.EntryNumber == number, ct), ct);
                 if (!numRes.Ok) return Results.Problem(detail: numRes.Error, statusCode: numRes.StatusCode);
                 entryNo = numRes.Number!;
             }
@@ -758,7 +762,8 @@ public static class ParishRegistryImports
             var entryNo = Clean(r.EntryNumber);
             if (entryNo is null)
             {
-                var numRes = await ParishRegistryHelpers.ReserveNumberAsync(churchId, ParishDocumentTypes.Funeral, deathDate, platformDb, sequences, ct);
+                var numRes = await ParishRegistryHelpers.ReserveNumberAsync(churchId, ParishDocumentTypes.Funeral, deathDate, platformDb, sequences,
+                    async number => await registryDb.SacramentEntries.AnyAsync(x => x.EntryNumber == number, ct), ct);
                 if (!numRes.Ok) return Results.Problem(detail: numRes.Error, statusCode: numRes.StatusCode);
                 entryNo = numRes.Number!;
             }

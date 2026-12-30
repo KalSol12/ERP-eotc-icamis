@@ -212,6 +212,17 @@ export type MemberActivity = {
   occurredAtUtc: string;
 };
 
+export type ConfessorHistoryItem = {
+  id: string;
+  action: string;
+  fromConfessorName: string | null;
+  fromConfessorPersonId: string | null;
+  toConfessorName: string | null;
+  toConfessorPersonId: string | null;
+  actorUserName: string | null;
+  occurredAtUtc: string;
+};
+
 export type BaptismDetail = {
   id?: string;
   birthDate: string | null;
@@ -293,6 +304,7 @@ export type MemberOverview = {
   unitAssignments: MemberUnitAssignment[];
   otherMemberships: MemberRecord[];
   activity: MemberActivity[];
+  confessorHistory: ConfessorHistoryItem[];
 };
 
 export type ConfessorDirectory = {

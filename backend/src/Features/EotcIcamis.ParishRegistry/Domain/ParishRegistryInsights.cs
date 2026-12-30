@@ -1,4 +1,9 @@
+using System.Text.Json;
+
 namespace EotcIcamis.ParishRegistry.Domain;
+
+/// <summary>A confessor assignment before and after a recorded change.</summary>
+public sealed record ConfessorChange(string? FromName, Guid? FromPersonId, string? ToName, Guid? ToPersonId);
 
 /// <summary>Age brackets used by parish statistics and reports.</summary>
 public enum ParishAgeGroup
@@ -55,6 +60,56 @@ public static class ParishRegistryInsights
         ParishAgeGroup.Senior => "Seniors (60+)",
         _ => "Unknown",
     };
+
+    /// <summary>
+    /// Reads the confessor snapshots stored in an audit entry (old/new values) so confessor history can be
+    /// reconstructed from the append-only audit trail.
+    /// </summary>
+    public static ConfessorChange ReadConfessorChange(string? oldValues, string? newValues)
+    {
+        var from = ReadConfessorSnapshot(oldValues);
+        var to = ReadConfessorSnapshot(newValues);
+        return new ConfessorChange(from.Name, from.PersonId, to.Name, to.PersonId);
+    }
+
+    private static (string? Name, Guid? PersonId) ReadConfessorSnapshot(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return (null, null);
+        }
+
+        try
+        {
+            using var document = JsonDocument.Parse(json);
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+            {
+                return (null, null);
+            }
+
+            string? name = null;
+            if (root.TryGetProperty("confessorName", out var nameElement) && nameElement.ValueKind == JsonValueKind.String)
+            {
+                var rawName = nameElement.GetString();
+                name = string.IsNullOrWhiteSpace(rawName) ? null : rawName.Trim();
+            }
+
+            Guid? personId = null;
+            if (root.TryGetProperty("confessorPersonId", out var idElement)
+                && idElement.ValueKind == JsonValueKind.String
+                && Guid.TryParse(idElement.GetString(), out var parsedId))
+            {
+                personId = parsedId;
+            }
+
+            return (name, personId);
+        }
+        catch (JsonException)
+        {
+            return (null, null);
+        }
+    }
 
     /// <summary>Normalises a free-text gender value to Male, Female or Unknown.</summary>
     public static string NormalizeGender(string? raw)
