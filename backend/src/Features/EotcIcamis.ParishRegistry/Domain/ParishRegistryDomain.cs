@@ -86,12 +86,14 @@ public sealed class ParishMembership : TenantEntity
     public string? Notes { get; set; }
 }
 
-/// <summary>A recorded change to a membership's status.</summary>
+/// <summary>A recorded change to a membership's status, kept as append-only history.</summary>
 public sealed class MembershipStatusEntry : TenantEntity
 {
     public Guid MembershipId { get; set; }
     public MembershipStatus Status { get; set; }
     public DateOnly EffectiveDate { get; set; }
+    /// <summary>Why the status changed (for example transfer or bereavement). Null for legacy entries.</summary>
+    public string? Reason { get; set; }
 }
 
 /// <summary>A person's relationship to a household, using the Identity person identifier.</summary>

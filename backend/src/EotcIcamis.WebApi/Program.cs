@@ -101,6 +101,7 @@ app.MapPlatformEndpoints();
 app.MapWorkflowEndpoints();
 app.MapGovernanceEndpoints();
 app.MapParishRegistryEndpoints();
+app.MapParishRegistryWorkspaceEndpoints();
 app.MapWorkforceEndpoints();
 app.MapFinanceEndpoints();
 app.MapMigrationEndpoints();

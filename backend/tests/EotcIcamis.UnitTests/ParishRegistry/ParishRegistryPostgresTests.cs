@@ -92,6 +92,37 @@ public class ParishRegistryPostgresTests
     }
 
     [ParishPostgresFact]
+    public async Task MembershipStatusHistoryKeepsReason()
+    {
+        await using var f = await Fixture.CreateAsync();
+        var membership = new ParishMembership { PersonId = Guid.NewGuid(), MemberNumber = "M-REASON", JoinedDate = new DateOnly(2025, 1, 1) };
+        f.Registry.Memberships.Add(membership);
+        f.Registry.MembershipStatusEntries.Add(new MembershipStatusEntry
+        {
+            MembershipId = membership.Id,
+            Status = MembershipStatus.Active,
+            EffectiveDate = membership.JoinedDate,
+            Reason = "Initial registration",
+        });
+        await f.Registry.SaveChangesAsync();
+        membership.Status = MembershipStatus.Transferred;
+        membership.EndedDate = new DateOnly(2025, 6, 1);
+        f.Registry.MembershipStatusEntries.Add(new MembershipStatusEntry
+        {
+            MembershipId = membership.Id,
+            Status = MembershipStatus.Transferred,
+            EffectiveDate = membership.EndedDate.Value,
+            Reason = "Transferred to Debre Libanos parish",
+        });
+        await f.Registry.SaveChangesAsync();
+        f.Registry.ChangeTracker.Clear();
+        var history = await f.Registry.MembershipStatusEntries.OrderBy(x => x.EffectiveDate).ToListAsync();
+        Assert.Equal(2, history.Count);
+        Assert.Equal("Initial registration", history[0].Reason);
+        Assert.Equal("Transferred to Debre Libanos parish", history[1].Reason);
+    }
+
+    [ParishPostgresFact]
     public async Task DuplicateActiveRegistrationIsRejected()
     {
         await using var f = await Fixture.CreateAsync();
