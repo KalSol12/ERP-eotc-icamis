@@ -1,0 +1,30 @@
+# Version control & editor noise
+.git
+.github
+.vscode
+.idea
+.vs
+.trae
+.screenshots
+.build-check
+ApplyMigration
+
+# Local secrets (never copy into images)
+.env
+.env.*
+!.env.example
+**/appsettings.Development.json
+**/appsettings.*.local.json
+**/secrets.json
+
+# Build outputs & dependencies
+**/bin
+**/obj
+**/node_modules
+frontend/dist
+**/TestResults
+backend/tests
+src
+tests
+*.md
+!README.md
