@@ -53,6 +53,17 @@ builder.Services
     });
 
 builder.Services.AddAuthorization();
+
+var corsOrigins = (Environment.GetEnvironmentVariable("CORS_ORIGINS") ?? string.Empty)
+    .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+if (corsOrigins.Length > 0)
+{
+    builder.Services.AddCors(options => options.AddPolicy("ConfiguredOrigins", policy =>
+        policy.WithOrigins(corsOrigins)
+            .AllowAnyHeader()
+            .AllowAnyMethod()
+            .AllowCredentials()));
+}
 // The policy provider builds a policy on demand for each page/action permission, and the handler
 // resolves it against the database rather than against token claims (Blueprint sections 5.1-5.2).
 builder.Services.AddSingleton<IAuthorizationPolicyProvider, PermissionPolicyProvider>();
@@ -102,6 +113,12 @@ if (hasSpa)
 {
     app.UseDefaultFiles();
     app.UseStaticFiles();
+}
+
+// Handle CORS preflight requests before UnitOfWorkMiddleware when a separate frontend origin is configured.
+if (corsOrigins.Length > 0)
+{
+    app.UseCors("ConfiguredOrigins");
 }
 
 // Wraps every endpoint in one unit of work: a write request commits its business change and its

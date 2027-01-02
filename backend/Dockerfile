@@ -44,13 +44,13 @@ RUN apt-get update \
 
 COPY --from=publish /app/publish .
 
-ENV ASPNETCORE_URLS=http://+:8080 \
-    ASPNETCORE_ENVIRONMENT=Production
+ENV ASPNETCORE_ENVIRONMENT=Production \
+    PORT=8080
 
 EXPOSE 8080
 USER $APP_UID
 
 HEALTHCHECK --interval=15s --timeout=5s --start-period=20s --retries=5 \
-    CMD curl -fsS http://127.0.0.1:8080/api/health || exit 1
+    CMD curl -fsS "http://127.0.0.1:${PORT:-8080}/api/health" || exit 1
 
-ENTRYPOINT ["dotnet", "EotcIcamis.WebApi.dll"]
+CMD ["sh", "-c", "ASPNETCORE_URLS=http://+:${PORT:-8080} exec dotnet EotcIcamis.WebApi.dll"]

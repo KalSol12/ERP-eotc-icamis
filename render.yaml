@@ -7,17 +7,19 @@ databases:
 
 services:
   - type: web
-    name: eotc-icamis
+    name: eotc-icamis-api
     runtime: docker
     plan: free
     region: frankfurt
     branch: phase-two-backend
-    dockerfilePath: ./Dockerfile.render
+    dockerfilePath: ./backend/Dockerfile
     dockerContext: .
     healthCheckPath: /api/health
     envVars:
       - key: ASPNETCORE_ENVIRONMENT
         value: Production
+      - key: PORT
+        value: "10000"
       - key: DATABASE_URL
         fromDatabase:
           name: eotc-icamis-db
@@ -38,3 +40,6 @@ services:
       # Change the admin password after first login, then set this to "false".
       - key: SEED_ON_STARTUP
         value: "true"
+      # Set this when you deploy the frontend separately (comma-separated origins, e.g. https://your-ui.onrender.com).
+      - key: CORS_ORIGINS
+        value: ""
