@@ -15,7 +15,18 @@ using Microsoft.OpenApi;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// One call wires the four module contexts, the security services and every infrastructure service.
+// Support Render/cloud DATABASE_URL (postgres://user:pass@host:port/db) by converting it into
+// Npgsql's ConnectionStrings:Default format before registering DbContexts.
+var databaseUrl = Environment.GetEnvironmentVariable("DATABASE_URL");
+if (BuildConnectionStringFromDatabaseUrl(databaseUrl) is { } convertedConnectionString)
+{
+    builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+    {
+        ["ConnectionStrings:Default"] = convertedConnectionString,
+    });
+}
+
+// One call wires the module contexts, the security services and every infrastructure service.
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddValidation();
 builder.Services.ConfigureHttpJsonOptions(options =>
@@ -82,6 +93,17 @@ app.UseSwaggerUI(options =>
     options.DocumentTitle = "EOTC ICAMIS Church ERP API";
 });
 
+var webRootPath = app.Environment.WebRootPath ?? Path.Combine(app.Environment.ContentRootPath, "wwwroot");
+var spaIndexPath = Path.Combine(webRootPath, "index.html");
+var hasSpa = File.Exists(spaIndexPath);
+
+// Serve the built React frontend before UnitOfWorkMiddleware so static assets never open DB transactions.
+if (hasSpa)
+{
+    app.UseDefaultFiles();
+    app.UseStaticFiles();
+}
+
 // Wraps every endpoint in one unit of work: a write request commits its business change and its
 // audit entry together, and rolls both back if the request fails (Blueprint section 9.5). It runs
 // before authentication so that a context resolved during authorization joins the same transaction.
@@ -108,13 +130,96 @@ app.MapWorkforceEndpoints();
 app.MapFinanceEndpoints();
 app.MapMigrationEndpoints();
 
+if (hasSpa)
+{
+    app.MapFallback(async context =>
+    {
+        if (context.Request.Path.StartsWithSegments("/api"))
+        {
+            context.Response.StatusCode = StatusCodes.Status404NotFound;
+            return;
+        }
+
+        context.Response.ContentType = "text/html; charset=utf-8";
+        await context.Response.SendFileAsync(spaIndexPath);
+    }).AllowAnonymous();
+}
+
+if (app.Configuration.GetValue("MIGRATE_ON_STARTUP", false))
+{
+    await ApplyAllMigrationsAsync(app);
+}
+
 if (app.Environment.IsDevelopment())
 {
     app.MapDevEndpoints();
     await TrySeedAsync(app);
 }
+else if (app.Configuration.GetValue("SEED_ON_STARTUP", false))
+{
+    await TrySeedAsync(app);
+}
 
 app.Run();
+
+static string? BuildConnectionStringFromDatabaseUrl(string? databaseUrl)
+{
+    if (string.IsNullOrWhiteSpace(databaseUrl))
+    {
+        return null;
+    }
+
+    if (!databaseUrl.StartsWith("postgres://", StringComparison.OrdinalIgnoreCase)
+        && !databaseUrl.StartsWith("postgresql://", StringComparison.OrdinalIgnoreCase))
+    {
+        return databaseUrl;
+    }
+
+    var uri = new Uri(databaseUrl);
+    var userInfo = uri.UserInfo.Split(':', 2);
+    var username = Uri.UnescapeDataString(userInfo[0]);
+    var password = userInfo.Length > 1 ? Uri.UnescapeDataString(userInfo[1]) : string.Empty;
+    var sslMode = uri.Query.Contains("sslmode=require", StringComparison.OrdinalIgnoreCase)
+        ? Npgsql.SslMode.Require
+        : Npgsql.SslMode.Prefer;
+
+    return new Npgsql.NpgsqlConnectionStringBuilder
+    {
+        Host = uri.Host,
+        Port = uri.Port > 0 ? uri.Port : 5432,
+        Database = uri.AbsolutePath.TrimStart('/'),
+        Username = username,
+        Password = password,
+        SslMode = sslMode,
+    }.ConnectionString;
+}
+
+static async Task ApplyAllMigrationsAsync(WebApplication app)
+{
+    var logger = app.Services.GetRequiredService<ILogger<Program>>();
+    Type[] contextTypes =
+    [
+        typeof(PlatformDbContext),
+        typeof(AuditDbContext),
+        typeof(IdentityDbContext),
+        typeof(OrganizationDbContext),
+        typeof(WorkflowDbContext),
+        typeof(GovernanceDbContext),
+        typeof(ParishRegistryDbContext),
+        typeof(WorkforceDbContext),
+        typeof(FinanceDbContext),
+    ];
+
+    foreach (var contextType in contextTypes)
+    {
+        await using var scope = app.Services.CreateAsyncScope();
+        var context = (DbContext)scope.ServiceProvider.GetRequiredService(contextType);
+        logger.LogInformation("Applying migrations for {Context}...", contextType.Name);
+        await context.Database.MigrateAsync();
+    }
+
+    logger.LogInformation("All database migrations applied successfully.");
+}
 
 // Seeds the catalogue, the role catalogue and a demo parish on start-up so a fresh database is
 // immediately usable. A missing database must not stop the API from starting, hence the catch.
