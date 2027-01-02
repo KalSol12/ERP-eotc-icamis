@@ -200,6 +200,10 @@ namespace EotcIcamis.Infrastructure.Persistence.Migrations.Identity
                     b.Property<Guid?>("ModifiedByUserId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("NationalId")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
                     b.Property<string>("Phone")
                         .HasMaxLength(50)
                         .HasColumnType("character varying(50)");
@@ -210,6 +214,10 @@ namespace EotcIcamis.Infrastructure.Persistence.Migrations.Identity
                         .IsUnique();
 
                     b.HasIndex("ChurchId", "FullName");
+
+                    b.HasIndex("ChurchId", "NationalId")
+                        .IsUnique()
+                        .HasFilter("\"NationalId\" IS NOT NULL");
 
                     b.ToTable("people", "identity");
                 });

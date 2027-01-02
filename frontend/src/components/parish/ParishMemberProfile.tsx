@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { getParishData } from '../../api';
+import { deleteParishData, getParishData } from '../../api';
+import { useTranslation } from '../../i18n';
 import {
   formatDate,
   formatDateTime,
@@ -51,6 +52,8 @@ function Detail({ label, value }: { label: string; value: React.ReactNode }) {
 }
 
 export function ParishMemberProfile({ accessToken, membershipId, permissions, onClose, onSaved, onNavigate, initialTab = 'personal' }: Props) {
+  const { t } = useTranslation();
+  const membersCopy = t.parish.members;
   const [overview, setOverview] = useState<MemberOverview | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -59,8 +62,11 @@ export function ParishMemberProfile({ accessToken, membershipId, permissions, on
   const [endTerm, setEndTerm] = useState<MemberUnitAssignment | null>(null);
   const [households, setHouseholds] = useState<HouseholdSummary[]>([]);
   const [revision, setRevision] = useState(0);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   const canEdit = permissions.includes('registry.memberships:Edit');
+  const canDelete = permissions.includes('registry.memberships:Delete');
 
   const load = useCallback(() => {
     let active = true;
@@ -92,6 +98,22 @@ export function ParishMemberProfile({ accessToken, membershipId, permissions, on
     setRevision((value) => value + 1);
   }
 
+  async function handleDelete() {
+    if (!member || deleting) return;
+    setDeleting(true);
+    setError('');
+    try {
+      await deleteParishData(`members/${membershipId}`, accessToken);
+      onSaved(membersCopy.deletedNotice(member.fullName));
+      onClose();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : membersCopy.deleteFailed);
+      setConfirmDelete(false);
+    } finally {
+      setDeleting(false);
+    }
+  }
+
   const member = overview?.member;
   const person = overview?.person;
   const profile = overview?.profile;
@@ -100,12 +122,17 @@ export function ParishMemberProfile({ accessToken, membershipId, permissions, on
 
   const footer = (
     <div className="pp-dialog-footer-actions">
+      {canDelete && member ? (
+        <button type="button" className="governance-action is-destructive" disabled={deleting} onClick={() => setConfirmDelete(true)}>
+          {membersCopy.deleteMember}
+        </button>
+      ) : null}
       {canEdit && member ? (
-        <button type="button" className="governance-action" onClick={() => openDialog('status')}>
+        <button type="button" className="governance-action" disabled={deleting} onClick={() => openDialog('status')}>
           Change status
         </button>
       ) : null}
-      <button type="button" className="governance-primary" onClick={onClose}>Close profile</button>
+      <button type="button" className="governance-primary" disabled={deleting} onClick={onClose}>Close profile</button>
     </div>
   );
 
@@ -119,10 +146,22 @@ export function ParishMemberProfile({ accessToken, membershipId, permissions, on
             .filter(Boolean).join(' · ')
           : undefined}
         size="wide"
-        onClose={onClose}
+        onClose={() => { if (!deleting) onClose(); }}
+        busy={deleting}
         error={dialog === null ? error : ''}
         footer={footer}
       >
+        {confirmDelete && member ? (
+          <div className="pp-confirm" role="alertdialog" aria-label={membersCopy.deleteEyebrow}>
+            <p>{membersCopy.deleteConfirm(member.fullName, member.memberNumber)}</p>
+            <div className="pp-actions">
+              <button type="button" className="governance-action is-destructive" disabled={deleting} onClick={() => void handleDelete()}>
+                {deleting ? membersCopy.deleting : membersCopy.deleteMember}
+              </button>
+              <button type="button" className="governance-action" disabled={deleting} onClick={() => setConfirmDelete(false)}>{membersCopy.deleteCancel}</button>
+            </div>
+          </div>
+        ) : null}
         {loading && !overview ? (
           <p className="pp-state" role="status">Loading the member profile…</p>
         ) : !overview || !member ? (
@@ -174,6 +213,7 @@ export function ParishMemberProfile({ accessToken, membershipId, permissions, on
                       <Detail label="Age group" value={person.ageGroup} />
                       <Detail label="Phone number" value={person.phone} />
                       <Detail label="Email address" value={person.email} />
+                      <Detail label="National ID (Fayda / FIN)" value={person.nationalId} />
                       <Detail label="Person code" value={person.code} />
                     </dl>
                   ) : <p className="governance-muted">No person record is linked to this membership.</p>}

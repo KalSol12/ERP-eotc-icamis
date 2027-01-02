@@ -81,7 +81,6 @@ public static class ParishRegistryXlsxImport
             string? calendar,
             string? sheetName,
             ParishRegistryDbContext registryDb,
-            IdentityDbContext identityDb,
             PlatformDbContext platformDb,
             INumberSequenceService sequences,
             IEthiopianCalendar ethiopianCalendar,
@@ -154,19 +153,19 @@ public static class ParishRegistryXlsxImport
             {
                 "members" => await ParishRegistryImports.ImportMembersAsync(
                     new(sourceLabel, MapMembers(dataRows, useEthiopian)),
-                    dryRun, registryDb, identityDb, platformDb, sequences, ethiopianCalendar, audit, user, ct),
+                    dryRun, registryDb, platformDb, sequences, ethiopianCalendar, audit, user, ct),
                 "infant-baptisms" => await ParishRegistryImports.ImportInfantBaptismsAsync(
                     new(sourceLabel, MapInfantBaptisms(dataRows, useEthiopian)),
-                    dryRun, registryDb, identityDb, platformDb, sequences, ethiopianCalendar, audit, user, ct),
+                    dryRun, registryDb, platformDb, sequences, ethiopianCalendar, audit, user, ct),
                 "convert-baptisms" => await ParishRegistryImports.ImportConvertBaptismsAsync(
                     new(sourceLabel, MapConvertBaptisms(dataRows, useEthiopian)),
-                    dryRun, registryDb, identityDb, platformDb, sequences, ethiopianCalendar, audit, user, ct),
+                    dryRun, registryDb, platformDb, sequences, ethiopianCalendar, audit, user, ct),
                 "marriages" => await ParishRegistryImports.ImportMarriagesAsync(
                     new(sourceLabel, MapMarriages(dataRows, useEthiopian)),
-                    dryRun, registryDb, identityDb, platformDb, sequences, ethiopianCalendar, audit, user, ct),
+                    dryRun, registryDb, platformDb, sequences, ethiopianCalendar, audit, user, ct),
                 "deaths" => await ParishRegistryImports.ImportDeathsAsync(
                     new(sourceLabel, MapDeaths(dataRows, useEthiopian)),
-                    dryRun, registryDb, identityDb, platformDb, sequences, ethiopianCalendar, audit, user, ct),
+                    dryRun, registryDb, platformDb, sequences, ethiopianCalendar, audit, user, ct),
                 _ => Results.BadRequest(),
             };
         })

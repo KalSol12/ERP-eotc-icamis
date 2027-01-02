@@ -44,7 +44,31 @@ public sealed record DualDateInput(DateOnly? Gregorian, EthiopianDateDto? Ethiop
 
 public sealed record DualDateDto(DateOnly Gregorian, EthiopianDateDto Ethiopian);
 
-public sealed record SaveMemberProfileRequest(
+public sealed record MemberProfileInput(
+    string? ChristianName,
+    MaritalStatus MaritalStatus,
+    Guid? ConfessorPersonId,
+    string? ConfessorName,
+    string? EducationLevel,
+    string? FieldOfStudy,
+    string? Occupation,
+    string? City,
+    string? SubCity,
+    string? Kebele,
+    string? SecondaryPhone,
+    int? LegacyFamilySize);
+
+/// <summary>Read-only view of a registry member: the person, their membership, and their parish profile.</summary>
+public sealed record MemberProfileResponse(
+    Guid PersonId,
+    string Code,
+    string FullName,
+    string? FullNameAm,
+    string? Gender,
+    string? Phone,
+    string? Email,
+    string? NationalId,
+    DateOnly? DateOfBirth,
     string? ChristianName,
     MaritalStatus MaritalStatus,
     Guid? ConfessorPersonId,

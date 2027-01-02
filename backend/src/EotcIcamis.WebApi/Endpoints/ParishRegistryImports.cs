@@ -1,7 +1,6 @@
 using System.Text.Json;
 using EotcIcamis.Core.Abstractions;
 using EotcIcamis.Core.Access;
-using EotcIcamis.Identity.Domain;
 using EotcIcamis.Infrastructure.Persistence;
 using EotcIcamis.ParishRegistry.Domain;
 using EotcIcamis.WebApi.Authorization;
@@ -108,14 +107,13 @@ public static class ParishRegistryImports
             ImportBatchRequest<MemberImportRow> request,
             bool dryRun,
             ParishRegistryDbContext registryDb,
-            IdentityDbContext identityDb,
             PlatformDbContext platformDb,
             INumberSequenceService sequences,
             IEthiopianCalendar calendar,
             IAuditLog audit,
             ICurrentUser user,
             CancellationToken ct) =>
-            ImportMembersAsync(request, dryRun, registryDb, identityDb, platformDb, sequences, calendar, audit, user, ct))
+            ImportMembersAsync(request, dryRun, registryDb, platformDb, sequences, calendar, audit, user, ct))
             .RequirePermission(WellKnownPages.ParishMemberships, PermissionAction.Import)
             .WithSummary("Dry-run or atomically import parishioner register rows (Ye Miemenan Mezigeb).");
 
@@ -123,14 +121,13 @@ public static class ParishRegistryImports
             ImportBatchRequest<InfantBaptismImportRow> request,
             bool dryRun,
             ParishRegistryDbContext registryDb,
-            IdentityDbContext identityDb,
             PlatformDbContext platformDb,
             INumberSequenceService sequences,
             IEthiopianCalendar calendar,
             IAuditLog audit,
             ICurrentUser user,
             CancellationToken ct) =>
-            ImportInfantBaptismsAsync(request, dryRun, registryDb, identityDb, platformDb, sequences, calendar, audit, user, ct))
+            ImportInfantBaptismsAsync(request, dryRun, registryDb, platformDb, sequences, calendar, audit, user, ct))
             .RequirePermission(WellKnownPages.ParishSacramentRegisters, PermissionAction.Import)
             .WithSummary("Dry-run or atomically import infant baptism register rows (Ye Lidet Mezige).");
 
@@ -138,14 +135,13 @@ public static class ParishRegistryImports
             ImportBatchRequest<ConvertBaptismImportRow> request,
             bool dryRun,
             ParishRegistryDbContext registryDb,
-            IdentityDbContext identityDb,
             PlatformDbContext platformDb,
             INumberSequenceService sequences,
             IEthiopianCalendar calendar,
             IAuditLog audit,
             ICurrentUser user,
             CancellationToken ct) =>
-            ImportConvertBaptismsAsync(request, dryRun, registryDb, identityDb, platformDb, sequences, calendar, audit, user, ct))
+            ImportConvertBaptismsAsync(request, dryRun, registryDb, platformDb, sequences, calendar, audit, user, ct))
             .RequirePermission(WellKnownPages.ParishSacramentRegisters, PermissionAction.Import)
             .WithSummary("Dry-run or atomically import adult convert baptism register rows (Ye Adis Tetemaki Mezigeb).");
 
@@ -153,14 +149,13 @@ public static class ParishRegistryImports
             ImportBatchRequest<MarriageImportRow> request,
             bool dryRun,
             ParishRegistryDbContext registryDb,
-            IdentityDbContext identityDb,
             PlatformDbContext platformDb,
             INumberSequenceService sequences,
             IEthiopianCalendar calendar,
             IAuditLog audit,
             ICurrentUser user,
             CancellationToken ct) =>
-            ImportMarriagesAsync(request, dryRun, registryDb, identityDb, platformDb, sequences, calendar, audit, user, ct))
+            ImportMarriagesAsync(request, dryRun, registryDb, platformDb, sequences, calendar, audit, user, ct))
             .RequirePermission(WellKnownPages.ParishSacramentRegisters, PermissionAction.Import)
             .WithSummary("Dry-run or atomically import marriage register rows (Ye Gabich Mezigeb).");
 
@@ -168,14 +163,13 @@ public static class ParishRegistryImports
             ImportBatchRequest<DeathImportRow> request,
             bool dryRun,
             ParishRegistryDbContext registryDb,
-            IdentityDbContext identityDb,
             PlatformDbContext platformDb,
             INumberSequenceService sequences,
             IEthiopianCalendar calendar,
             IAuditLog audit,
             ICurrentUser user,
             CancellationToken ct) =>
-            ImportDeathsAsync(request, dryRun, registryDb, identityDb, platformDb, sequences, calendar, audit, user, ct))
+            ImportDeathsAsync(request, dryRun, registryDb, platformDb, sequences, calendar, audit, user, ct))
             .RequirePermission(WellKnownPages.ParishSacramentRegisters, PermissionAction.Import)
             .WithSummary("Dry-run or atomically import death/burial register rows (Ye Mutan Mezigeb).");
 
@@ -186,7 +180,6 @@ public static class ParishRegistryImports
         ImportBatchRequest<MemberImportRow> request,
         bool dryRun,
         ParishRegistryDbContext registryDb,
-        IdentityDbContext identityDb,
         PlatformDbContext platformDb,
         INumberSequenceService sequences,
         IEthiopianCalendar calendar,
@@ -280,7 +273,7 @@ public static class ParishRegistryImports
                 memberNo = numRes.Number!;
             }
 
-            var (person, matchError) = await FindOrCreatePersonAsync(identityDb, r.FullName!, r.Gender, r.Phone, dob, $"M-{memberNo}", ct);
+            var (person, matchError) = await FindOrCreateParishPersonAsync(registryDb, r.FullName!, r.Gender, r.Phone, dob, $"M-{memberNo}", ct);
             if (matchError is not null)
             {
                 errors.Add(new(rowNum, "FullName", "AMBIGUOUS_PERSON", matchError));
@@ -324,7 +317,6 @@ public static class ParishRegistryImports
             created++;
         }
 
-        await identityDb.SaveChangesAsync(ct);
         await registryDb.SaveChangesAsync(ct);
         await WriteImportAuditAsync(audit, churchId, "members", request.SourceFileName, rows.Count, created, skipped, ct);
 
@@ -335,7 +327,6 @@ public static class ParishRegistryImports
         ImportBatchRequest<InfantBaptismImportRow> request,
         bool dryRun,
         ParishRegistryDbContext registryDb,
-        IdentityDbContext identityDb,
         PlatformDbContext platformDb,
         INumberSequenceService sequences,
         IEthiopianCalendar calendar,
@@ -407,7 +398,7 @@ public static class ParishRegistryImports
                 entryNo = numRes.Number!;
             }
 
-            var (person, matchError) = await FindOrCreatePersonAsync(identityDb, r.ChildFullName!, r.Gender, r.Phone, birthDate, $"B-{entryNo}", ct);
+            var (person, matchError) = await FindOrCreateParishPersonAsync(registryDb, r.ChildFullName!, r.Gender, r.Phone, birthDate, $"B-{entryNo}", ct);
             if (matchError is not null)
             {
                 errors.Add(new(rowNum, "ChildFullName", "AMBIGUOUS_PERSON", matchError));
@@ -436,7 +427,6 @@ public static class ParishRegistryImports
             created++;
         }
 
-        await identityDb.SaveChangesAsync(ct);
         await registryDb.SaveChangesAsync(ct);
         await WriteImportAuditAsync(audit, churchId, "infant-baptisms", request.SourceFileName, rows.Count, created, skipped, ct);
 
@@ -447,7 +437,6 @@ public static class ParishRegistryImports
         ImportBatchRequest<ConvertBaptismImportRow> request,
         bool dryRun,
         ParishRegistryDbContext registryDb,
-        IdentityDbContext identityDb,
         PlatformDbContext platformDb,
         INumberSequenceService sequences,
         IEthiopianCalendar calendar,
@@ -520,7 +509,7 @@ public static class ParishRegistryImports
                 entryNo = numRes.Number!;
             }
 
-            var (person, matchError) = await FindOrCreatePersonAsync(identityDb, r.FullName!, r.Gender, r.Phone, null, $"C-{entryNo}", ct);
+            var (person, matchError) = await FindOrCreateParishPersonAsync(registryDb, r.FullName!, r.Gender, r.Phone, null, $"C-{entryNo}", ct);
             if (matchError is not null)
             {
                 errors.Add(new(rowNum, "FullName", "AMBIGUOUS_PERSON", matchError));
@@ -551,7 +540,6 @@ public static class ParishRegistryImports
             created++;
         }
 
-        await identityDb.SaveChangesAsync(ct);
         await registryDb.SaveChangesAsync(ct);
         await WriteImportAuditAsync(audit, churchId, "convert-baptisms", request.SourceFileName, rows.Count, created, skipped, ct);
 
@@ -562,7 +550,6 @@ public static class ParishRegistryImports
         ImportBatchRequest<MarriageImportRow> request,
         bool dryRun,
         ParishRegistryDbContext registryDb,
-        IdentityDbContext identityDb,
         PlatformDbContext platformDb,
         INumberSequenceService sequences,
         IEthiopianCalendar calendar,
@@ -635,14 +622,14 @@ public static class ParishRegistryImports
                 entryNo = numRes.Number!;
             }
 
-            var (groom, groomErr) = await FindOrCreatePersonAsync(identityDb, r.GroomName!, "Male", r.Phone, null, $"MG-{entryNo}", ct);
+            var (groom, groomErr) = await FindOrCreateParishPersonAsync(registryDb, r.GroomName!, "Male", r.Phone, null, $"MG-{entryNo}", ct);
             if (groomErr is not null)
             {
                 errors.Add(new(rowNum, "GroomName", "AMBIGUOUS_PERSON", groomErr));
                 return Results.UnprocessableEntity(new ImportResultDto("marriages", false, rows.Count, valid.Count, errors.Count, 0, 0, errors, warnings));
             }
 
-            var (bride, brideErr) = await FindOrCreatePersonAsync(identityDb, r.BrideName!, "Female", null, null, $"MB-{entryNo}", ct);
+            var (bride, brideErr) = await FindOrCreateParishPersonAsync(registryDb, r.BrideName!, "Female", null, null, $"MB-{entryNo}", ct);
             if (brideErr is not null)
             {
                 errors.Add(new(rowNum, "BrideName", "AMBIGUOUS_PERSON", brideErr));
@@ -672,7 +659,6 @@ public static class ParishRegistryImports
             created++;
         }
 
-        await identityDb.SaveChangesAsync(ct);
         await registryDb.SaveChangesAsync(ct);
         await WriteImportAuditAsync(audit, churchId, "marriages", request.SourceFileName, rows.Count, created, skipped, ct);
 
@@ -683,7 +669,6 @@ public static class ParishRegistryImports
         ImportBatchRequest<DeathImportRow> request,
         bool dryRun,
         ParishRegistryDbContext registryDb,
-        IdentityDbContext identityDb,
         PlatformDbContext platformDb,
         INumberSequenceService sequences,
         IEthiopianCalendar calendar,
@@ -768,7 +753,7 @@ public static class ParishRegistryImports
                 entryNo = numRes.Number!;
             }
 
-            var (person, matchError) = await FindOrCreatePersonAsync(identityDb, r.FullName!, r.Gender, null, null, $"D-{entryNo}", ct);
+            var (person, matchError) = await FindOrCreateParishPersonAsync(registryDb, r.FullName!, r.Gender, null, null, $"D-{entryNo}", ct);
             if (matchError is not null)
             {
                 errors.Add(new(rowNum, "FullName", "AMBIGUOUS_PERSON", matchError));
@@ -800,43 +785,49 @@ public static class ParishRegistryImports
             created++;
         }
 
-        await identityDb.SaveChangesAsync(ct);
         await registryDb.SaveChangesAsync(ct);
         await WriteImportAuditAsync(audit, churchId, "deaths", request.SourceFileName, rows.Count, created, skipped, ct);
 
         return Results.Ok(new ImportResultDto("deaths", false, rows.Count, valid.Count, 0, created, skipped, errors, warnings));
     }
 
-    private static async Task<(Person? Person, string? Error)> FindOrCreatePersonAsync(
-        IdentityDbContext identityDb,
+    internal static async Task<(ParishPerson? Person, string? Error)> FindOrCreateParishPersonAsync(
+        ParishRegistryDbContext registryDb,
         string fullName,
         string? gender,
         string? phone,
         DateOnly? dateOfBirth,
         string fallbackCode,
-        CancellationToken ct)
+        CancellationToken ct,
+        bool reuseExisting = true,
+        string? nationalId = null)
     {
         var cleanName = fullName.Trim();
         var cleanPhone = Clean(phone);
-        var query = identityDb.People.Where(p => p.FullNameAm == cleanName || p.FullName == cleanName);
-        if (cleanPhone is not null)
-        {
-            query = query.Where(p => p.Phone == cleanPhone);
-        }
 
-        var matches = await query.Take(2).ToListAsync(ct);
-        if (matches.Count > 1)
+        // Imports de-duplicate against existing people; an explicit "new person" registration always creates one.
+        if (reuseExisting)
         {
-            return (null, $"Multiple existing people match '{cleanName}'. Resolve ambiguity before importing.");
-        }
+            var query = registryDb.People.Where(p => p.FullNameAm == cleanName || p.FullName == cleanName);
+            if (cleanPhone is not null)
+            {
+                query = query.Where(p => p.Phone == cleanPhone);
+            }
 
-        if (matches.Count == 1)
-        {
-            return (matches[0], null);
+            var matches = await query.Take(2).ToListAsync(ct);
+            if (matches.Count > 1)
+            {
+                return (null, $"Multiple existing people match '{cleanName}'. Resolve ambiguity before importing.");
+            }
+
+            if (matches.Count == 1)
+            {
+                return (matches[0], null);
+            }
         }
 
         var (first, father, grandfather, display) = ParishRegistryHelpers.SplitName(cleanName);
-        var person = new Person
+        var person = new ParishPerson
         {
             Code = fallbackCode.Length > 50 ? fallbackCode[..50] : fallbackCode,
             FirstName = first,
@@ -844,11 +835,12 @@ public static class ParishRegistryImports
             GrandfatherName = grandfather,
             FullName = display,
             FullNameAm = display,
+            NationalId = nationalId,
             Gender = Clean(ParishRegistryHelpers.NormalizeGender(gender)),
             Phone = cleanPhone,
             DateOfBirth = dateOfBirth,
         };
-        identityDb.People.Add(person);
+        registryDb.People.Add(person);
         return (person, null);
     }
 

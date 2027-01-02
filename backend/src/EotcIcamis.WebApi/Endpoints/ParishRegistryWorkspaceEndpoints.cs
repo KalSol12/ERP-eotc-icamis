@@ -308,6 +308,7 @@ public static class ParishRegistryWorkspaceEndpoints
             var today = DateOnly.FromDateTime(clock.UtcNow.UtcDateTime);
             if (!ValidText(r.FullName, 400) || !OptionalText(r.FullNameAm, 400)
                 || !OptionalText(r.Gender, 50) || !OptionalText(r.Phone, 50) || !OptionalText(r.Email, 256)
+                || !OptionalText(r.NationalId, 50)
                 || !OptionalText(r.ChristianName, 200) || !OptionalText(r.Notes, 2000)
                 || !OptionalText(r.EducationLevel, 100) || !OptionalText(r.FieldOfStudy, 200)
                 || !OptionalText(r.Occupation, 200) || !OptionalText(r.City, 100) || !OptionalText(r.SubCity, 100)
@@ -359,6 +360,7 @@ public static class ParishRegistryWorkspaceEndpoints
             var fullName = r.FullName.Trim();
             var phone = string.IsNullOrWhiteSpace(r.Phone) ? null : r.Phone.Trim();
             var email = string.IsNullOrWhiteSpace(r.Email) ? null : r.Email.Trim();
+            var nationalId = string.IsNullOrWhiteSpace(r.NationalId) ? null : r.NationalId.Trim();
 
             if (r.PersonId is { } personId)
             {
@@ -366,6 +368,12 @@ public static class ParishRegistryWorkspaceEndpoints
                 if (existingPerson is null)
                 {
                     return Invalid("The selected person was not found.");
+                }
+
+                if (nationalId is not null
+                    && await identityDb.People.AnyAsync(p => p.Id != existingPerson.Id && p.NationalId == nationalId, ct))
+                {
+                    return Results.Conflict($"A member with National ID '{nationalId}' is already registered.");
                 }
 
                 existingPerson.FullName = fullName;
@@ -393,9 +401,24 @@ public static class ParishRegistryWorkspaceEndpoints
                 {
                     existingPerson.Email = email;
                 }
+
+                if (r.NationalId is not null)
+                {
+                    existingPerson.NationalId = nationalId;
+                }
             }
             else
             {
+                if (nationalId is null)
+                {
+                    return Invalid("National ID / Fayda number is required for a new member.");
+                }
+
+                if (await identityDb.People.AnyAsync(p => p.NationalId == nationalId, ct))
+                {
+                    return Results.Conflict($"A member with National ID '{nationalId}' is already registered.");
+                }
+
                 Person? duplicate = null;
                 if (phone is not null)
                 {
@@ -488,6 +511,7 @@ public static class ParishRegistryWorkspaceEndpoints
                     FullNameAm = string.IsNullOrWhiteSpace(r.FullNameAm) ? null : r.FullNameAm.Trim(),
                     Phone = phone,
                     Email = email,
+                    NationalId = nationalId,
                     DateOfBirth = r.DateOfBirth,
                     Gender = NormalizePersonGender(r.Gender),
                 };
@@ -498,6 +522,24 @@ public static class ParishRegistryWorkspaceEndpoints
             if (confessor is not null && confessor.Id == person.Id)
             {
                 return Invalid("A member cannot be assigned as their own confessor.");
+            }
+
+            if (r.HouseholdId is { } targetHouseholdId)
+            {
+                var existingHouseholdMember = await db.HouseholdMembers.FirstOrDefaultAsync(x => x.PersonId == person.Id, ct);
+                if (existingHouseholdMember is null)
+                {
+                    db.HouseholdMembers.Add(new HouseholdMember
+                    {
+                        HouseholdId = targetHouseholdId,
+                        PersonId = person.Id,
+                        Relationship = HouseholdRelationship.Other,
+                    });
+                }
+                else if (existingHouseholdMember.HouseholdId != targetHouseholdId)
+                {
+                    return Results.Conflict("This person is already assigned to another household. Remove them from that household first.");
+                }
             }
 
             var membership = new ParishMembership
@@ -602,7 +644,7 @@ public static class ParishRegistryWorkspaceEndpoints
                 await audit.WriteAsync(new AuditRecord(
                     "Created", "Person", person.Id.ToString(), churchId, user.UserId, user.UserName,
                     null,
-                    ParishRegistryAuditJson.Serialize(new { fullName, phone })), ct);
+                    ParishRegistryAuditJson.Serialize(new { fullName, phone, nationalId })), ct);
             }
 
             if (baptismEntry is not null)
@@ -781,7 +823,7 @@ public static class ParishRegistryWorkspaceEndpoints
                 ? null
                 : new PersonDetailDto(
                     person.Id, person.Code, person.FullName, person.FullNameAm, person.Gender, person.DateOfBirth,
-                    person.Phone, person.Email, person.IsActive,
+                    person.Phone, person.Email, person.NationalId, person.IsActive,
                     ParishRegistryInsights.GetAgeYears(person.DateOfBirth, today),
                     ParishRegistryInsights.Label(ParishRegistryInsights.GetAgeGroup(person.DateOfBirth, today)));
 
@@ -821,7 +863,7 @@ public static class ParishRegistryWorkspaceEndpoints
             CancellationToken ct) =>
         {
             if (!ValidText(r.FullName, 400) || !OptionalText(r.FullNameAm, 400) || !OptionalText(r.Gender, 50)
-                || !OptionalText(r.Phone, 50) || !OptionalText(r.Email, 256) || !ValidEmail(r.Email))
+                || !OptionalText(r.Phone, 50) || !OptionalText(r.Email, 256) || !OptionalText(r.NationalId, 50) || !ValidEmail(r.Email))
             {
                 return Invalid("Check the personal details and try again.");
             }
@@ -845,6 +887,15 @@ public static class ParishRegistryWorkspaceEndpoints
                 return Invalid("The person record for this membership was not found.");
             }
 
+            var updatedNationalId = r.NationalId is null
+                ? person.NationalId
+                : string.IsNullOrWhiteSpace(r.NationalId) ? null : r.NationalId.Trim();
+            if (updatedNationalId is not null
+                && await identityDb.People.AnyAsync(p => p.Id != person.Id && p.NationalId == updatedNationalId, ct))
+            {
+                return Results.Conflict($"A member with National ID '{updatedNationalId}' is already registered.");
+            }
+
             var oldValues = ParishRegistryAuditJson.Serialize(new
             {
                 fullName = person.FullName,
@@ -853,6 +904,7 @@ public static class ParishRegistryWorkspaceEndpoints
                 dateOfBirth = person.DateOfBirth?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
                 phone = person.Phone,
                 email = person.Email,
+                nationalId = person.NationalId,
             });
 
             var fullName = r.FullName.Trim();
@@ -866,6 +918,7 @@ public static class ParishRegistryWorkspaceEndpoints
             person.DateOfBirth = r.DateOfBirth;
             person.Phone = string.IsNullOrWhiteSpace(r.Phone) ? null : r.Phone.Trim();
             person.Email = string.IsNullOrWhiteSpace(r.Email) ? null : r.Email.Trim();
+            person.NationalId = updatedNationalId;
 
             await identityDb.SaveChangesAsync(ct);
 
@@ -894,10 +947,82 @@ public static class ParishRegistryWorkspaceEndpoints
                     dateOfBirth = person.DateOfBirth?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
                     phone = person.Phone,
                     email = person.Email,
+                    nationalId = person.NationalId,
                 })), ct);
 
             return Results.NoContent();
         }).RequirePermission(WellKnownPages.ParishMemberships, PermissionAction.Edit);
+
+        group.MapDelete("/members/{membershipId:guid}", async (
+            Guid membershipId,
+            ParishRegistryDbContext db,
+            IAuditLog audit,
+            ICurrentUser user,
+            CancellationToken ct) =>
+        {
+            if (user.ChurchId is not { } churchId)
+            {
+                return Results.Unauthorized();
+            }
+
+            await LockWrites(db, ct);
+            var membership = await db.Memberships.FirstOrDefaultAsync(m => m.Id == membershipId, ct);
+            if (membership is null)
+            {
+                return Results.NotFound();
+            }
+
+            var personId = membership.PersonId;
+            var memberNumber = membership.MemberNumber;
+            var status = membership.Status;
+
+            // Remove child rows with Restrict foreign keys before removing the membership.
+            db.MembershipStatusEntries.RemoveRange(
+                await db.MembershipStatusEntries.Where(e => e.MembershipId == membershipId).ToListAsync(ct));
+            db.MembershipUnitTerms.RemoveRange(
+                await db.MembershipUnitTerms.Where(t => t.MembershipId == membershipId).ToListAsync(ct));
+            db.Memberships.Remove(membership);
+
+            var hasOtherMembership = await db.Memberships.AnyAsync(m => m.Id != membershipId && m.PersonId == personId, ct);
+            if (!hasOtherMembership)
+            {
+                var householdLinks = await db.HouseholdMembers.Where(h => h.PersonId == personId).ToListAsync(ct);
+                if (householdLinks.Count > 0)
+                {
+                    db.HouseholdMembers.RemoveRange(householdLinks);
+                }
+
+                var headedHouseholds = await db.Households.Where(h => h.HeadOfHouseholdPersonId == personId).ToListAsync(ct);
+                foreach (var household in headedHouseholds)
+                {
+                    household.HeadOfHouseholdPersonId = null;
+                }
+
+                var referencedInSacraments =
+                    await db.SacramentEntries.AnyAsync(e =>
+                        e.PersonId == personId || e.RelatedPersonId == personId || e.ConfessorPersonId == personId, ct)
+                    || await db.BaptismDetails.AnyAsync(d => d.MotherPersonId == personId, ct);
+
+                if (!referencedInSacraments)
+                {
+                    db.MemberProfiles.RemoveRange(await db.MemberProfiles.Where(p => p.PersonId == personId).ToListAsync(ct));
+                    db.People.RemoveRange(await db.People.Where(p => p.Id == personId).ToListAsync(ct));
+                }
+            }
+
+            await db.SaveChangesAsync(ct);
+            await audit.WriteAsync(new AuditRecord(
+                "Deleted", "ParishMembership", membershipId.ToString(), churchId, user.UserId, user.UserName,
+                ParishRegistryAuditJson.Serialize(new
+                {
+                    memberNumber,
+                    personId,
+                    status = status.ToString(),
+                }),
+                null), ct);
+
+            return Results.NoContent();
+        }).RequirePermission(WellKnownPages.ParishMemberships, PermissionAction.Delete);
     }
 
     // ---------------------------------------------------------------- Confessors
@@ -1162,7 +1287,7 @@ public static class ParishRegistryWorkspaceEndpoints
             }
 
             var linkedMemberships = await db.Memberships
-                .Where(m => m.PersonId == member.PersonId && m.HouseholdId == id && m.Status == MembershipStatus.Active)
+                .Where(m => m.PersonId == member.PersonId && m.HouseholdId == id)
                 .ToListAsync(ct);
             foreach (var linked in linkedMemberships)
             {
@@ -1640,6 +1765,7 @@ public static class ParishRegistryWorkspaceEndpoints
         return Has(membership.MemberNumber, term)
             || Has(person?.FullName, term)
             || Has(person?.FullNameAm, term)
+            || Has(person?.NationalId, term)
             || Has(person?.Phone, term)
             || Has(person?.Email, term);
     }

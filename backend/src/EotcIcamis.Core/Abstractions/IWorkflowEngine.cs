@@ -64,6 +64,13 @@ public interface IWorkflowEngine
     Task<Result<WorkflowStart>> RaiseAsync(WorkflowRaiseRequest request, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Whether an active definition governs a domain and unit. A module asks this before it commits an
+    /// operation, so that it can hold the operation back when a workflow is configured and let it
+    /// through unchanged when none is (Blueprint section 6.1).
+    /// </summary>
+    Task<bool> HasActiveDefinitionAsync(Guid churchId, string domain, Guid? organizationUnitId, CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Evaluates whether a user may act on the instance's current stage, honouring the amount
     /// threshold, organization scope, separation of duties and any active delegation
     /// (Blueprint sections 6.3 and 6.4).

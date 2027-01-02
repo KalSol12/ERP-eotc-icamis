@@ -19,9 +19,11 @@ public class PersonConfiguration : IEntityTypeConfiguration<Person>
         builder.Property(x => x.FullNameAm).HasMaxLength(400);
         builder.Property(x => x.Phone).HasMaxLength(50);
         builder.Property(x => x.Email).HasMaxLength(256);
+        builder.Property(x => x.NationalId).HasMaxLength(50);
         builder.Property(x => x.Gender).HasMaxLength(20);
         builder.HasIndex(x => new { x.ChurchId, x.Code }).IsUnique();
         builder.HasIndex(x => new { x.ChurchId, x.FullName });
+        builder.HasIndex(x => new { x.ChurchId, x.NationalId }).IsUnique().HasFilter("\"NationalId\" IS NOT NULL");
         // Principal key so that a reference to a person can be tenant-consistent.
         builder.HasAlternateKey(x => new { x.ChurchId, x.Id });
     }

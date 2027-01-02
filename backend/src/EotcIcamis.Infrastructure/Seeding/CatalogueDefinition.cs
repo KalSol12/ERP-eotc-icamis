@@ -85,7 +85,9 @@ public static class CatalogueDefinition
             [WellKnownPages.ParishMemberships] =
                 [PermissionAction.View, PermissionAction.Create, PermissionAction.Edit, PermissionAction.Delete, PermissionAction.Export, PermissionAction.Import],
             [WellKnownPages.ParishSacramentRegisters] =
-                [PermissionAction.View, PermissionAction.Create, PermissionAction.Export, PermissionAction.Import],
+                [PermissionAction.View, PermissionAction.Create, PermissionAction.Edit, PermissionAction.Delete, PermissionAction.Export, PermissionAction.Import],
+            [WellKnownPages.ParishDashboard] =
+                [PermissionAction.View],
             [WellKnownPages.WorkforceEmployees] =
                 [PermissionAction.View, PermissionAction.Create, PermissionAction.Edit, PermissionAction.Delete, PermissionAction.Print, PermissionAction.Export],
             [WellKnownPages.WorkforceContracts] =
@@ -157,6 +159,7 @@ public static class CatalogueDefinition
             [WellKnownPages.ParishHouseholds] = ("Households", ModuleCodes.ParishRegistry),
             [WellKnownPages.ParishMemberships] = ("Parish Memberships", ModuleCodes.ParishRegistry),
             [WellKnownPages.ParishSacramentRegisters] = ("Sacrament Registers", ModuleCodes.ParishRegistry),
+            [WellKnownPages.ParishDashboard] = ("Parish Dashboard", ModuleCodes.ParishRegistry),
             [WellKnownPages.WorkforceEmployees] = ("Employees", ModuleCodes.Workforce),
             [WellKnownPages.WorkforceContracts] = ("Employment Contracts", ModuleCodes.Workforce),
             [WellKnownPages.WorkforceLeave] = ("Leave Management", ModuleCodes.Workforce),
@@ -265,6 +268,9 @@ public static class CatalogueDefinition
                 .. Reads(WellKnownPages.AuditLog),
                 .. Reads(WellKnownPages.NumberSequences),
                 .. Keys(WellKnownPages.FiscalPeriods, PermissionAction.View),
+                .. Reads(WellKnownPages.ParishHouseholds),
+                .. Reads(WellKnownPages.ParishMemberships),
+                .. Reads(WellKnownPages.ParishSacramentRegisters),
             ]),
 
         new(WellKnownRoles.DataEntryClerk, "Data Entry Clerk",
@@ -283,6 +289,9 @@ public static class CatalogueDefinition
                 .. Keys(WellKnownPages.OrganizationUnits, PermissionAction.View),
                 .. Keys(WellKnownPages.People, PermissionAction.View),
                 .. Keys(WellKnownPages.Committees, PermissionAction.View),
+                .. Keys(WellKnownPages.ParishHouseholds, PermissionAction.View),
+                .. Keys(WellKnownPages.ParishMemberships, PermissionAction.View),
+                .. Keys(WellKnownPages.ParishSacramentRegisters, PermissionAction.View),
             ]),
 
         new(WellKnownRoles.SundaySchoolCoordinator, "Sunday School Coordinator",
@@ -291,6 +300,18 @@ public static class CatalogueDefinition
                 .. Keys(WellKnownPages.OrganizationUnits, PermissionAction.View),
                 .. Keys(WellKnownPages.People, PermissionAction.View, PermissionAction.Create),
                 .. Keys(WellKnownPages.PositionAssignments, PermissionAction.View),
+            ]),
+
+        new(WellKnownRoles.ParishRegistrar, "Parish Registrar",
+            "Manages parish registrations, households, and sacrament records.",
+            [
+                .. Keys(WellKnownPages.ParishDashboard, PermissionAction.View),
+                .. Keys(WellKnownPages.ParishHouseholds, PermissionAction.View, PermissionAction.Create, PermissionAction.Edit, PermissionAction.Delete),
+                .. Keys(WellKnownPages.ParishMemberships, PermissionAction.View, PermissionAction.Create, PermissionAction.Edit, PermissionAction.Delete, PermissionAction.Export),
+                .. Keys(WellKnownPages.ParishSacramentRegisters, PermissionAction.View, PermissionAction.Create, PermissionAction.Edit, PermissionAction.Delete, PermissionAction.Export),
+                .. Keys(WellKnownPages.People, PermissionAction.View, PermissionAction.Create, PermissionAction.Edit),
+                .. Keys(WellKnownPages.OrganizationUnits, PermissionAction.View),
+                .. Keys(WellKnownPages.AuditLog, PermissionAction.View, PermissionAction.Print),
             ]),
     ];
 }

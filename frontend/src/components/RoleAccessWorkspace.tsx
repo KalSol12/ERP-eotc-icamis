@@ -90,6 +90,7 @@ export function RoleAccessWorkspace({ accessToken, permissions }: { accessToken:
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [revision, setRevision] = useState(0);
+  const [showScopeHelp, setShowScopeHelp] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -254,12 +255,18 @@ export function RoleAccessWorkspace({ accessToken, permissions }: { accessToken:
       <div className="governance-table-wrap"><table className="governance-table">
         <thead><tr><th>Code</th><th>Name</th><th>Permissions</th><th>Status</th><th /></tr></thead>
         <tbody>
-          {roles.map((role) => <tr key={role.id}>
-            <td>{role.code}</td>
+          {roles.map((role) => <tr key={role.id} className={role.id === selectedRoleId ? 'is-selected-row' : ''}>
+            <td><code>{role.code}</code></td>
             <td>{role.name}</td>
-            <td>{role.permissionCount}</td>
-            <td>{role.isActive ? (role.isSystem ? 'Active · system' : 'Active') : 'Inactive'}</td>
-            <td><button type="button" className={'governance-action' + (role.id === selectedRoleId ? ' is-active' : '')} onClick={() => setSelectedRoleId(role.id)}>Edit permissions</button></td>
+            <td><span className="role-count-badge">{role.permissionCount}</span></td>
+            <td>
+              <span className={`role-status ${role.isActive ? 'is-active' : 'is-inactive'}`}>
+                {role.isActive ? (role.isSystem ? 'Active · system' : 'Active') : 'Inactive'}
+              </span>
+            </td>
+            <td><button type="button" className={'governance-action' + (role.id === selectedRoleId ? ' is-active' : '')} onClick={() => setSelectedRoleId(role.id)}>
+              {role.id === selectedRoleId ? 'Close' : 'Edit permissions'}
+            </button></td>
           </tr>)}
           {!roles.length && <tr><td className="governance-empty" colSpan={5}>No roles found.</td></tr>}
         </tbody>
@@ -274,14 +281,15 @@ export function RoleAccessWorkspace({ accessToken, permissions }: { accessToken:
       </form>}
 
       {selectedRoleId && roleDetail && <form className="governance-form" onSubmit={(event) => void savePermissions(event)}>
-        <h3>Permissions for {roleDetail.name} ({selectedKeys.size} selected)</h3>
+        <h3>Permissions for {roleDetail.name} <span className="role-badge">({selectedKeys.size} selected)</span></h3>
         {!canViewPermissions && <p className="governance-muted">The permission catalogue is not available to your account.</p>}
         {canViewPermissions && <div className="role-matrix">
           {matrix.map((module) => <section className="role-matrix-group" key={module.code}>
             <h4>{module.name}</h4>
             {module.pages.map((page) => {
               const allSelected = page.keys.every((entry) => selectedKeys.has(entry.key));
-              return <div className="role-page" key={page.code}>
+              const someSelected = page.keys.some((entry) => selectedKeys.has(entry.key));
+              return <div className={`role-page ${allSelected ? 'is-all-selected' : ''} ${someSelected ? 'is-partial-selected' : ''}`} key={page.code}>
                 <div className="role-page-title">
                   <label className="governance-checkbox">
                     <input type="checkbox" checked={allSelected} onChange={(event) => togglePage(page.keys.map((entry) => entry.key), event.target.checked)} />
@@ -328,28 +336,41 @@ export function RoleAccessWorkspace({ accessToken, permissions }: { accessToken:
 
         {canEditAssignments && <form className="governance-form" onSubmit={(event) => void assignRole(event)}>
           <h3>Assign a role</h3>
+          <div className="role-assignment-help">
+            <p><strong>How it works:</strong> Assign a role to grant the user all permissions in that role. Choose one or more organization units to limit where the role applies. Leave "include sub-units" unchecked to apply the role only to the selected unit, or check it to extend access to all child units.</p>
+          </div>
           <label className="governance-field"><span>Role</span>
             <select value={assignRoleId} onChange={(event) => setAssignRoleId(event.target.value)} required>
               <option value="">Select a role…</option>
-              {roles.map((role) => <option key={role.id} value={role.id}>{role.name} ({role.code})</option>)}
+              {roles.map((role) => <option key={role.id} value={role.id}>{role.name} <small>({role.code})</small></option>)}
             </select>
           </label>
           <div className="governance-field">
-            <span>Organization scope (at least one)</span>
+            <span>Organization scope <span className="field-required">required</span></span>
+            <button type="button" className="governance-help-link" onClick={() => setShowScopeHelp(!showScopeHelp)}>{showScopeHelp ? 'Hide help' : 'What is scope?'}</button>
+            {showScopeHelp && <div className="governance-help-box">
+              <p><strong>Organization scope</strong> determines where in the organization hierarchy the user's role applies:</p>
+              <ul>
+                <li><strong>No scope selected:</strong> The role applies church-wide (all organization units)</li>
+                <li><strong>Single unit:</strong> The role applies only to that specific organization unit</li>
+                <li><strong>Include sub-units:</strong> The role applies to the selected unit AND all its child units in the hierarchy</li>
+              </ul>
+              <p><em>Example: Assigning "Parish Registrar" with "include sub-units" to the "Parish" unit gives that person access to manage parish records across all departments under the parish.</em></p>
+            </div>}
             {!canViewUnits && <p className="governance-muted">The organization units are not available to your account.</p>}
             {canViewUnits && <div className="role-scope-list">
               {orderedUnits.map(({ unit, depth }) => {
                 const selected = unit.id in scopes;
-                return <div className="role-scope-row" key={unit.id} style={{ paddingLeft: depth * 16 }}>
+                return <div className={`role-scope-row ${selected ? 'is-selected' : ''}`} key={unit.id} style={{ paddingLeft: depth * 16 }}>
                   <label className="governance-checkbox">
                     <input type="checkbox" checked={selected} onChange={(event) => setScopes((previous) => {
                       const next = { ...previous };
                       if (event.target.checked) next[unit.id] = false; else delete next[unit.id];
                       return next;
                     })} />
-                    <span>{unit.name} ({unit.code})</span>
+                    <span>{unit.name} <small>({unit.code})</small></span>
                   </label>
-                  {selected && <label className="governance-checkbox">
+                  {selected && <label className="governance-checkbox role-scope-sub">
                     <input type="checkbox" checked={scopes[unit.id]} onChange={(event) => setScopes((previous) => ({ ...previous, [unit.id]: event.target.checked }))} />
                     <span>include sub-units</span>
                   </label>}

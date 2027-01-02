@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { getParishData, saveParishData } from '../../api';
+import { useTranslation } from '../../i18n';
 import { RegistryFloatingForm } from '../ui/RegistryFloatingForm';
 import {
   SACRAMENT_OPTIONS,
@@ -31,6 +32,10 @@ function SacramentFormDialog({ accessToken, source, onClose, onSaved }: {
   onClose: () => void;
   onSaved: (notice: string) => void;
 }) {
+  const { t } = useTranslation();
+  const form = t.parish.sacraments.form;
+  const sacramentLabels = t.parish.labels.sacrament;
+  const sacramentShort = t.parish.labels.sacramentShort;
   const isCorrection = source !== null;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -63,16 +68,16 @@ function SacramentFormDialog({ accessToken, source, onClose, onSaved }: {
       return raw === '' ? null : Number(raw);
     };
     if (!person) {
-      setError('Select the person for this sacrament entry.');
+      setError(form.errorPerson);
       return;
     }
     if (!eventDate) {
-      setError('Select the event date.');
+      setError(form.errorEventDate);
       return;
     }
     const correctionReason = value('correctionReason');
     if (isCorrection && !correctionReason) {
-      setError('Enter the reason for the correction.');
+      setError(form.errorCorrectionReason);
       return;
     }
 

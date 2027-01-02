@@ -54,6 +54,15 @@ export function PeopleWorkspace({ accessToken, permissions }: { accessToken: str
     } catch (e) { setError(e instanceof Error ? e.message : 'Unable to update person profile.'); }
     finally { setBusy(false); }
   }
+  async function remove(person: Person) {
+    if (!window.confirm(`Delete person ${person.code}? This cannot be undone.`)) return;
+    setBusy(true); setError(''); setNotice('');
+    try {
+      await saveBusinessData(`identity/people/${person.id}`, 'DELETE', null, accessToken);
+      setNotice('Person deleted.'); setRevision((n) => n + 1);
+    } catch (e) { setError(e instanceof Error ? e.message : 'Unable to delete person.'); }
+    finally { setBusy(false); }
+  }
   return <div className="governance-workspace">
     <div className="governance-heading"><div><p className="workspace-eyebrow">Identity</p><h2>People</h2></div></div>
     {error && <p role="alert" className="governance-feedback is-error">{error}</p>}
@@ -90,6 +99,8 @@ export function PeopleWorkspace({ accessToken, permissions }: { accessToken: str
         <td>{p.email ?? '—'}</td><td>{p.isActive ? 'Yes' : 'No'}</td><td>
           {permissions.includes('identity.people:Edit') && <button type="button" className="governance-action" disabled={busy}
             onClick={() => { setEditing(p); setError(''); setNotice(''); }}>Edit</button>}
+          {permissions.includes('identity.people:Delete') && <button type="button" className="governance-action is-destructive" disabled={busy}
+            onClick={() => void remove(p)}>Delete</button>}
         </td></tr>)}</tbody>
     </table></RecordTable>
   </div>;

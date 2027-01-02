@@ -3,6 +3,8 @@ using EotcIcamis.Core.Access;
 using EotcIcamis.Identity.Domain;
 using EotcIcamis.Infrastructure.Persistence;
 using EotcIcamis.Organization.Domain;
+using EotcIcamis.ParishRegistry.Domain;
+using EotcIcamis.Workflow.Domain;
 using Microsoft.EntityFrameworkCore;
 
 namespace EotcIcamis.Infrastructure.Seeding;
@@ -19,19 +21,25 @@ public sealed class PlatformSeeder
     public const string DemoAdminUserName = "admin";
     public const string DemoAdminPassword = "Admin@12345";
 
+    /// <summary>Code of the seeded parish membership approval definition.</summary>
+    public const string MembershipWorkflowCode = "PARISH-MEMBERSHIP";
+
     private readonly OrganizationDbContext _organization;
     private readonly IdentityDbContext _identity;
+    private readonly WorkflowDbContext _workflow;
     private readonly IPasswordHasher _passwordHasher;
     private readonly IClock _clock;
 
     public PlatformSeeder(
         OrganizationDbContext organization,
         IdentityDbContext identity,
+        WorkflowDbContext workflow,
         IPasswordHasher passwordHasher,
         IClock clock)
     {
         _organization = organization;
         _identity = identity;
+        _workflow = workflow;
         _passwordHasher = passwordHasher;
         _clock = clock;
     }
@@ -391,6 +399,8 @@ public sealed class PlatformSeeder
 
         await EnsureChurchRolesAsync(churchId, cancellationToken);
 
+        await EnsureParishWorkflowAsync(churchId, cancellationToken);
+
         var person = await _identity.People
             .IgnoreQueryFilters()
             .FirstOrDefaultAsync(existing => existing.ChurchId == churchId && existing.Code == "P-0001", cancellationToken);
@@ -488,6 +498,69 @@ public sealed class PlatformSeeder
         }
 
         return churchId;
+    }
+
+    /// <summary>
+    /// Seeds the parish membership approval workflow: one definition with a single review stage and
+    /// the approval rule that names the eligible approver (Blueprint section 6). A church that keeps
+    /// this definition holds every new registration pending until an approver acts; a church that
+    /// deactivates it returns to immediate registration. The seeded stage permits self-approval
+    /// because the demo parish has a single administrator, so the flow can be exercised end to end;
+    /// a real parish edits the stage in the workflow workspace.
+    /// </summary>
+    private async Task EnsureParishWorkflowAsync(Guid churchId, CancellationToken cancellationToken)
+    {
+        var exists = await _workflow.WorkflowDefinitions
+            .IgnoreQueryFilters()
+            .AnyAsync(
+                definition => definition.ChurchId == churchId && definition.Code == MembershipWorkflowCode,
+                cancellationToken);
+        if (exists)
+        {
+            return;
+        }
+
+        var definition = new WorkflowDefinition
+        {
+            ChurchId = churchId,
+            Code = MembershipWorkflowCode,
+            Name = "Parish Membership Registration",
+            NameAm = "የአጥቢያ አባልነት ምዝገባ",
+            Domain = ParishWorkflow.Domain,
+            OrganizationUnitId = null,
+            Description = "Holds a new parish membership pending until the registry approves it.",
+            IsActive = true,
+        };
+        _workflow.WorkflowDefinitions.Add(definition);
+        await _workflow.SaveChangesAsync(cancellationToken);
+
+        _workflow.WorkflowStages.Add(new WorkflowStage
+        {
+            ChurchId = churchId,
+            WorkflowDefinitionId = definition.Id,
+            Sequence = 1,
+            Code = "REGISTRY-REVIEW",
+            Name = "Registry Review",
+            NameAm = "የምዝገባ ግምገማ",
+            ApprovalMode = ApprovalMode.AnyOne,
+            IsFinal = true,
+            AllowSelfApproval = true,
+            RequireCommentOnReject = true,
+            IsActive = true,
+        });
+
+        _workflow.ApprovalMatrix.Add(new ApprovalMatrix
+        {
+            ChurchId = churchId,
+            Domain = ParishWorkflow.Domain,
+            OrganizationUnitId = null,
+            StageSequence = 1,
+            EligibleRoleCode = WellKnownRoles.ParishAdministrator,
+            Priority = 1,
+            IsActive = true,
+        });
+
+        await _workflow.SaveChangesAsync(cancellationToken);
     }
 
     private async Task<OrganizationType> EnsureOrganizationTypeAsync(

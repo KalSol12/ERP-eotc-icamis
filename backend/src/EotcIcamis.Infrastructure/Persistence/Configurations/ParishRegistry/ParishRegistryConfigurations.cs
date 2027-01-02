@@ -4,6 +4,30 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace EotcIcamis.Infrastructure.Persistence.Configurations.ParishRegistry;
 
+public sealed class ParishPersonConfiguration : IEntityTypeConfiguration<ParishPerson>
+{
+    public void Configure(EntityTypeBuilder<ParishPerson> builder)
+    {
+        builder.ToTable("people", ParishRegistryDbContext.Schema);
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.Code).HasMaxLength(50).IsRequired();
+        builder.Property(x => x.FirstName).HasMaxLength(200).IsRequired();
+        builder.Property(x => x.FatherName).HasMaxLength(200);
+        builder.Property(x => x.GrandfatherName).HasMaxLength(200);
+        builder.Property(x => x.FullName).HasMaxLength(400).IsRequired();
+        builder.Property(x => x.FullNameAm).HasMaxLength(400);
+        builder.Property(x => x.NationalId).HasMaxLength(50);
+        builder.Property(x => x.Phone).HasMaxLength(256);
+        builder.Property(x => x.Email).HasMaxLength(256);
+        builder.Property(x => x.Gender).HasMaxLength(20);
+        builder.HasIndex(x => new { x.ChurchId, x.Code }).IsUnique();
+        // A national ID identifies a person uniquely within a church, so it prevents double registration.
+        builder.HasIndex(x => new { x.ChurchId, x.NationalId }).IsUnique().HasFilter("\"NationalId\" IS NOT NULL");
+        builder.HasIndex(x => new { x.ChurchId, x.FullName });
+        builder.HasAlternateKey(x => new { x.ChurchId, x.Id });
+    }
+}
+
 public sealed class HouseholdConfiguration : IEntityTypeConfiguration<Household>
 {
     public void Configure(EntityTypeBuilder<Household> builder)
@@ -62,7 +86,8 @@ public sealed class HouseholdMemberConfiguration : IEntityTypeConfiguration<Hous
     {
         builder.ToTable("household_members", ParishRegistryDbContext.Schema);
         builder.HasKey(x => x.Id);
-        builder.HasIndex(x => new { x.ChurchId, x.HouseholdId, x.PersonId }).IsUnique();
+        // A person belongs to one household only, so this also blocks the same person joining a second family.
+        builder.HasIndex(x => new { x.ChurchId, x.PersonId }).IsUnique();
         builder.HasOne<Household>().WithMany()
             .HasForeignKey(x => new { x.ChurchId, x.HouseholdId })
             .HasPrincipalKey(x => new { x.ChurchId, x.Id }).OnDelete(DeleteBehavior.Restrict);

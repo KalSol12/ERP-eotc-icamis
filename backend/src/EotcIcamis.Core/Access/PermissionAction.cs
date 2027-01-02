@@ -56,6 +56,7 @@ public static class WellKnownPages
     public const string ParishHouseholds = "registry.households";
     public const string ParishMemberships = "registry.memberships";
     public const string ParishSacramentRegisters = "registry.sacraments";
+    public const string ParishDashboard = "registry.dashboard";
     public const string WorkforceEmployees = "workforce.employees";
     public const string WorkforceContracts = "workforce.contracts";
     public const string WorkforceLeave = "workforce.leave";
@@ -131,4 +132,5 @@ public static class WellKnownRoles
     public const string DataEntryClerk = "data-entry-clerk";
     public const string Clergy = "clergy";
     public const string SundaySchoolCoordinator = "sunday-school-coordinator";
+    public const string ParishRegistrar = "parish-registrar";
 }

@@ -4,6 +4,7 @@ using EotcIcamis.Core.Primitives;
 using EotcIcamis.Core.Workflow;
 using EotcIcamis.Infrastructure.Services;
 using EotcIcamis.WebApi.Authorization;
+using EotcIcamis.Workflow.Domain;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -65,6 +66,20 @@ public static class WorkflowEndpoints
         string? EligiblePositionCode,
         string? EligiblePermissionCode,
         int Priority);
+
+    /// <summary>
+    /// Raises a workflow instance. The church and the requesting user come from the access token, not
+    /// the body, so a caller cannot raise a workflow on behalf of another church or user.
+    /// </summary>
+    public sealed record RaiseInstanceRequest(
+        string Domain,
+        string SubjectType,
+        string SubjectId,
+        Guid? OrganizationUnitId,
+        decimal? Amount);
+
+    /// <summary>Records an approval decision. The acting user comes from the access token.</summary>
+    public sealed record DecideInstanceRequest(int Decision, string? Comment);
 
     public static IEndpointRouteBuilder MapWorkflowEndpoints(this IEndpointRouteBuilder app)
     {
@@ -370,12 +385,63 @@ public static class WorkflowEndpoints
 
     private static void MapInstances(RouteGroupBuilder group)
     {
+        group.MapGet("/instances", async (
+                ICurrentUser currentUser,
+                WorkflowApplicationService service,
+                string? domain,
+                int? status,
+                CancellationToken cancellationToken) =>
+            {
+                if (currentUser.ChurchId is not { } churchId)
+                {
+                    return Results.Unauthorized();
+                }
+
+                WorkflowInstanceStatus? statusFilter =
+                    status is { } value && Enum.IsDefined(typeof(WorkflowInstanceStatus), value)
+                        ? (WorkflowInstanceStatus)value
+                        : null;
+
+                var instances = await service.ListInstancesAsync(churchId, domain, statusFilter, cancellationToken);
+                return Results.Ok(instances.Select(instance => new
+                {
+                    instance.Id,
+                    instance.Domain,
+                    instance.SubjectType,
+                    instance.SubjectId,
+                    instance.OrganizationUnitId,
+                    instance.Amount,
+                    instance.CurrentStageSequence,
+                    instance.Status,
+                    instance.RequestedByUserId,
+                    instance.RequestedAtUtc,
+                    instance.CompletedAtUtc,
+                }));
+            })
+            .RequirePermission(WellKnownPages.WorkflowInstances, PermissionAction.View)
+            .WithSummary("List workflow instances for the current church.");
+
         group.MapPost("/instances", async (
-                WorkflowRaiseRequest request,
+                RaiseInstanceRequest request,
+                ICurrentUser currentUser,
                 IWorkflowEngine engine,
                 CancellationToken cancellationToken) =>
             {
-                var result = await engine.RaiseAsync(request, cancellationToken);
+                if (currentUser.ChurchId is not { } churchId || currentUser.UserId is not { } userId)
+                {
+                    return Results.Unauthorized();
+                }
+
+                var result = await engine.RaiseAsync(
+                    new WorkflowRaiseRequest(
+                        churchId,
+                        request.Domain,
+                        request.SubjectType,
+                        request.SubjectId,
+                        request.OrganizationUnitId,
+                        request.Amount,
+                        userId),
+                    cancellationToken);
 
                 if (result.IsFailure)
                 {
@@ -436,12 +502,19 @@ public static class WorkflowEndpoints
 
         group.MapPost("/instances/{id:guid}/decide", async (
                 Guid id,
-                WorkflowDecisionRequest request,
+                DecideInstanceRequest request,
+                ICurrentUser currentUser,
                 IWorkflowEngine engine,
                 CancellationToken cancellationToken) =>
             {
-                var requestWithId = request with { WorkflowInstanceId = id };
-                var result = await engine.DecideAsync(requestWithId, cancellationToken);
+                if (currentUser.UserId is not { } userId)
+                {
+                    return Results.Unauthorized();
+                }
+
+                var result = await engine.DecideAsync(
+                    new WorkflowDecisionRequest(id, userId, (WorkflowDecision)request.Decision, request.Comment),
+                    cancellationToken);
 
                 if (result.IsFailure)
                 {

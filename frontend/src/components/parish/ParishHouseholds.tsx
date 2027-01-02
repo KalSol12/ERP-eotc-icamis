@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { deleteParishData, getParishData, saveParishData } from '../../api';
+import { useTranslation } from '../../i18n';
 import { RegistryFloatingForm } from '../ui/RegistryFloatingForm';
 import {
   RELATIONSHIP_OPTIONS,
   initials,
   memberLocationText,
-  relationshipLabel,
   statusLabel,
 } from './helpers';
 import { MemberPicker, type PickedPerson } from './MemberPicker';
@@ -27,6 +27,8 @@ function HouseholdFormDialog({ accessToken, household, onClose, onSaved }: {
   onClose: () => void;
   onSaved: (notice: string) => void;
 }) {
+  const { t } = useTranslation();
+  const form = t.parish.households.form;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [head, setHead] = useState<PickedPerson | null>(
@@ -42,11 +44,11 @@ function HouseholdFormDialog({ accessToken, household, onClose, onSaved }: {
     const data = new FormData(event.currentTarget);
     const value = (key: string) => String(data.get(key) ?? '').trim();
     if (!value('name')) {
-      setError('Enter the household name.');
+      setError(form.errorName);
       return;
     }
     if (household && !number.trim()) {
-      setError('Enter the household number.');
+      setError(form.errorNumber);
       return;
     }
     const body = {
@@ -64,13 +66,13 @@ function HouseholdFormDialog({ accessToken, household, onClose, onSaved }: {
     try {
       if (household) {
         await saveParishData(`households/${household.id}`, 'PUT', body, accessToken);
-        onSaved('Household updated.');
+        onSaved(form.saved);
       } else {
         await saveParishData('households', 'POST', body, accessToken);
-        onSaved('Household registered.');
+        onSaved(form.registered);
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Unable to save the household.');
+      setError(e instanceof Error ? e.message : form.saveFailed);
     } finally {
       setBusy(false);
     }
@@ -81,63 +83,63 @@ function HouseholdFormDialog({ accessToken, household, onClose, onSaved }: {
       section="Households"
       mode={household ? 'edit' : 'new'}
       size={household ? 'medium' : 'form'}
-      title={household ? 'Edit household' : 'Register household'}
-      description={household ? `Update ${household.householdNumber} — ${household.name}.` : 'Create a household record and optionally assign its head.'}
-      contextDescription="Households group related parishioners; members are linked from their existing person records."
-      navSections={['Household details']}
+      title={household ? form.editTitle : form.registerTitle}
+      description={household ? form.editDescription(household.householdNumber, household.name) : form.registerDescription}
+      contextDescription={form.context}
+      navSections={[form.sectionTitle]}
       busy={busy}
       error={error}
       onClose={onClose}
     >
       <form className="governance-form" onSubmit={(event) => void submit(event)}>
         <label className="governance-field">
-          <span>Household number {household ? '*' : '(blank = auto)'}</span>
+          <span>{form.numberLabel}{household ? form.numberRequiredSuffix : ` (${form.numberPlaceholderNew})`}</span>
           <input
             name="householdNumber"
             value={number}
             onChange={(event) => setNumber(event.target.value)}
             maxLength={50}
             required={Boolean(household)}
-            placeholder={household ? 'Enter household number' : 'Leave blank to generate'}
+            placeholder={household ? form.numberPlaceholderEdit : form.numberPlaceholderNew}
           />
         </label>
         <label className="governance-field">
-          <span>Household name *</span>
-          <input name="name" defaultValue={household?.name ?? ''} maxLength={200} required placeholder="e.g. Tadesse household" />
+          <span>{form.nameLabel} *</span>
+          <input name="name" defaultValue={household?.name ?? ''} maxLength={200} required placeholder={form.namePlaceholder} />
         </label>
         <div className="registry-span-full">
           <MemberPicker
             accessToken={accessToken}
             value={head}
             onChange={setHead}
-            label="Head of household"
-            placeholder="Search a member by name, member number or phone"
-            hint="The head is a reference to an existing person record."
+            label={form.headLabel}
+            placeholder={form.headPlaceholder}
+            hint={form.headHint}
           />
         </div>
         <label className="governance-field">
-          <span>Address</span>
-          <input name="address" defaultValue={household?.address ?? ''} maxLength={500} placeholder="Street address" />
+          <span>{t.parish.fields.address}</span>
+          <input name="address" defaultValue={household?.address ?? ''} maxLength={500} placeholder={form.addressPlaceholder} />
         </label>
         <label className="governance-field">
-          <span>Phone</span>
+          <span>{t.parish.fields.phone}</span>
           <input name="phone" type="tel" defaultValue={household?.phone ?? ''} maxLength={50} />
         </label>
         <label className="governance-field">
-          <span>City (ከተማ)</span>
+          <span>{t.parish.fields.city}</span>
           <input name="city" defaultValue={household?.city ?? ''} maxLength={100} />
         </label>
         <label className="governance-field">
-          <span>Sub-city (ክ/ከተማ)</span>
+          <span>{t.parish.fields.subCity}</span>
           <input name="subCity" defaultValue={household?.subCity ?? ''} maxLength={100} />
         </label>
         <label className="governance-field">
-          <span>Kebele (ቀበሌ)</span>
+          <span>{t.parish.fields.kebele}</span>
           <input name="kebele" defaultValue={household?.kebele ?? ''} maxLength={100} />
         </label>
         <div className="registry-actions-row registry-span-full">
-          <button className="governance-primary" disabled={busy}>{busy ? 'Saving…' : household ? 'Save household' : 'Register household'}</button>
-          <button className="governance-action" type="button" onClick={onClose} disabled={busy}>Cancel</button>
+          <button className="governance-primary" disabled={busy}>{busy ? t.parish.common.saving : household ? form.save : form.register}</button>
+          <button className="governance-action" type="button" onClick={onClose} disabled={busy}>{t.parish.common.cancel}</button>
         </div>
       </form>
     </RegistryFloatingForm>
@@ -152,7 +154,10 @@ function HouseholdDetailDialog({ accessToken, householdId, canEdit, canCreate, o
   onClose: () => void;
   onSaved: (notice: string) => void;
 }) {
-  const [detail, setDetail] = useState<HouseholdDetailResponse | null>(null);
+  const { t } = useTranslation();
+  const detail = t.parish.households.detail;
+  const labels = t.parish.labels;
+  const [detailData, setDetailData] = useState<HouseholdDetailResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -167,7 +172,7 @@ function HouseholdDetailDialog({ accessToken, householdId, canEdit, canCreate, o
     setLoading(true);
     setError('');
     void getParishData<HouseholdDetailResponse>(`households/${householdId}`, accessToken)
-      .then((result) => { if (active) setDetail(result); })
+      .then((result) => { if (active) setDetailData(result); })
       .catch((e: Error) => { if (active) setError(e.message); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
@@ -183,7 +188,7 @@ function HouseholdDetailDialog({ accessToken, householdId, canEdit, canCreate, o
       onSaved(notice);
       setRevision((value) => value + 1);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Unable to complete the action.');
+      setError(e instanceof Error ? e.message : detail.errorGeneric);
     } finally {
       setBusy(false);
     }
@@ -193,7 +198,7 @@ function HouseholdDetailDialog({ accessToken, householdId, canEdit, canCreate, o
     event.preventDefault();
     if (busy) return;
     if (!newMember) {
-      setError('Choose the member to add to this household.');
+      setError(detail.errorChooseMember);
       return;
     }
     void mutate(async () => {
@@ -203,12 +208,12 @@ function HouseholdDetailDialog({ accessToken, householdId, canEdit, canCreate, o
       }, accessToken);
       setNewMember(null);
       setRelationship('Other');
-    }, 'Member added to the household.');
+    }, detail.added);
   }
 
   function setHead(member: HouseholdMemberSummary) {
-    if (!detail) return;
-    const household = detail.household;
+    if (!detailData) return;
+    const household = detailData.household;
     void mutate(async () => {
       await saveParishData(`households/${household.id}`, 'PUT', {
         householdNumber: household.householdNumber,
@@ -220,7 +225,7 @@ function HouseholdDetailDialog({ accessToken, householdId, canEdit, canCreate, o
         kebele: household.kebele,
         phone: household.phone,
       }, accessToken);
-    }, `${member.fullName} is now the head of this household.`);
+    }, detail.nowHead(member.fullName));
   }
 
   function updateRelationship(member: HouseholdMemberSummary) {
@@ -233,24 +238,24 @@ function HouseholdDetailDialog({ accessToken, householdId, canEdit, canCreate, o
         delete copy[member.id];
         return copy;
       });
-    }, 'Relationship updated.');
+    }, detail.relationshipUpdated);
   }
 
   function removeMember(member: HouseholdMemberSummary) {
     void mutate(async () => {
       await deleteParishData(`households/${householdId}/members/${member.id}`, accessToken);
       setRemoving(null);
-    }, `${member.fullName} removed from the household. Membership and history are preserved.`);
+    }, detail.removedNotice(member.fullName));
   }
 
-  const household = detail?.household;
+  const household = detailData?.household;
 
   return (
     <ParishDialog
-      title={household ? household.name : 'Household'}
-      eyebrow={household ? `Household · ${household.householdNumber}` : 'Household'}
+      title={household ? household.name : detail.titleFallback}
+      eyebrow={household ? detail.eyebrow(household.householdNumber) : detail.titleFallback}
       description={household
-        ? [household.headName ? `Head: ${household.headName}` : 'No head assigned', memberLocationText(household), household.phone]
+        ? [household.headName ? detail.headPrefix(household.headName) : detail.noHead, memberLocationText(household), household.phone]
           .filter((part) => part && part !== '—').join(' · ')
         : undefined}
       size="wide"
@@ -259,56 +264,56 @@ function HouseholdDetailDialog({ accessToken, householdId, canEdit, canCreate, o
       error={error}
       footer={(
         <div className="pp-dialog-footer-actions">
-          <button type="button" className="governance-primary" onClick={onClose}>Close household</button>
+          <button type="button" className="governance-primary" onClick={onClose}>{detail.close}</button>
         </div>
       )}
     >
-      {loading && !detail ? (
-        <p className="pp-state" role="status">Loading the household…</p>
-      ) : !detail || !household ? (
+      {loading && !detailData ? (
+        <p className="pp-state" role="status">{detail.loading}</p>
+      ) : !detailData || !household ? (
         <div className="pp-state pp-state-error" role="alert">
-          <p>{error || 'This household could not be loaded.'}</p>
-          <button type="button" className="governance-action" onClick={() => setRevision((value) => value + 1)}>Try again</button>
+          <p>{error || detail.loadFailed}</p>
+          <button type="button" className="governance-action" onClick={() => setRevision((value) => value + 1)}>{t.parish.common.tryAgain}</button>
         </div>
       ) : (
         <>
           <dl className="pp-detail-grid">
-            <div className="pp-detail"><dt>Household number</dt><dd>{household.householdNumber}</dd></div>
-            <div className="pp-detail"><dt>Head of household</dt><dd>{household.headName ?? 'Not assigned'}</dd></div>
-            <div className="pp-detail"><dt>Phone</dt><dd>{household.phone ?? '—'}</dd></div>
-            <div className="pp-detail"><dt>Address</dt><dd>{memberLocationText(household)}</dd></div>
-            <div className="pp-detail"><dt>Status</dt><dd>{household.isActive ? 'Active' : 'Inactive'}</dd></div>
+            <div className="pp-detail"><dt>{detail.number}</dt><dd>{household.householdNumber}</dd></div>
+            <div className="pp-detail"><dt>{detail.head}</dt><dd>{household.headName ?? t.parish.common.notAssigned}</dd></div>
+            <div className="pp-detail"><dt>{t.parish.fields.phone}</dt><dd>{household.phone ?? '—'}</dd></div>
+            <div className="pp-detail"><dt>{t.parish.fields.address}</dt><dd>{memberLocationText(household)}</dd></div>
+            <div className="pp-detail"><dt>{detail.status}</dt><dd>{household.isActive ? labels.status.Active : labels.status.Inactive}</dd></div>
           </dl>
 
-          <h4 className="pp-subheading">Household roster ({detail.members.length})</h4>
-          {detail.members.length === 0 ? (
-            <p className="governance-muted">No members are linked to this household yet.</p>
+          <h4 className="pp-subheading">{detail.roster(String(detailData.members.length))}</h4>
+          {detailData.members.length === 0 ? (
+            <p className="governance-muted">{detail.rosterEmpty}</p>
           ) : (
             <ul className="pp-roster pp-roster-manage">
-              {detail.members.map((member) => (
+              {detailData.members.map((member) => (
                 <li key={member.id}>
                   <span className="pp-avatar" aria-hidden="true">{initials(member.fullName)}</span>
                   <div className="pp-roster-main">
-                    <strong>{member.fullName}{member.isHead ? <span className="pp-badge">Head</span> : null}</strong>
+                    <strong>{member.fullName}{member.isHead ? <span className="pp-badge">{detail.headBadge}</span> : null}</strong>
                     <small>
                       {member.memberNumber ? `${member.memberNumber} · ` : ''}
-                      {member.membershipStatus ? statusLabel(member.membershipStatus) : 'No membership record'}
+                      {member.membershipStatus ? labels.status[statusLabel(member.membershipStatus) as keyof typeof labels.status] ?? statusLabel(member.membershipStatus) : detail.noMembership}
                       {member.phone ? ` · ${member.phone}` : ''}
                     </small>
                   </div>
                   {canEdit ? (
                     <div className="pp-roster-actions">
                       {!member.isHead ? (
-                        <button type="button" className="governance-action" disabled={busy} onClick={() => setHead(member)}>Set as head</button>
+                        <button type="button" className="governance-action" disabled={busy} onClick={() => setHead(member)}>{detail.setAsHead}</button>
                       ) : null}
                       <label className="pp-inline-select">
-                        <span className="sr-only">Relationship of {member.fullName}</span>
+                        <span className="sr-only">{detail.relationshipSr(member.fullName)}</span>
                         <select
                           value={relationshipDraft[member.id] ?? member.relationship}
                           disabled={busy}
                           onChange={(event) => setRelationshipDraft((draft) => ({ ...draft, [member.id]: event.target.value as HouseholdRelationship }))}
                         >
-                          {RELATIONSHIP_OPTIONS.map((option) => <option key={option} value={option}>{relationshipLabel(option)}</option>)}
+                          {RELATIONSHIP_OPTIONS.map((option) => <option key={option} value={option}>{labels.relationship[option as keyof typeof labels.relationship]}</option>)}
                         </select>
                       </label>
                       <button
@@ -317,9 +322,9 @@ function HouseholdDetailDialog({ accessToken, householdId, canEdit, canCreate, o
                         disabled={busy || (relationshipDraft[member.id] ?? member.relationship) === member.relationship}
                         onClick={() => updateRelationship(member)}
                       >
-                        Update
+                        {detail.update}
                       </button>
-                      <button type="button" className="governance-action is-destructive" disabled={busy} onClick={() => setRemoving(member)}>Remove</button>
+                      <button type="button" className="governance-action is-destructive" disabled={busy} onClick={() => setRemoving(member)}>{detail.remove}</button>
                     </div>
                   ) : null}
                 </li>
@@ -328,39 +333,36 @@ function HouseholdDetailDialog({ accessToken, householdId, canEdit, canCreate, o
           )}
 
           {removing ? (
-            <div className="pp-confirm" role="alertdialog" aria-label="Confirm removing household member">
-              <p>
-                Remove <strong>{removing.fullName}</strong> from this household? Their parish membership, status history and
-                sacramental records are preserved.
-              </p>
+            <div className="pp-confirm" role="alertdialog" aria-label={detail.confirmLabel}>
+              <p>{detail.confirmRemove(removing.fullName)}</p>
               <div className="pp-actions">
-                <button type="button" className="governance-primary" disabled={busy} onClick={() => removeMember(removing)}>Remove member</button>
-                <button type="button" className="governance-action" disabled={busy} onClick={() => setRemoving(null)}>Keep member</button>
+                <button type="button" className="governance-primary" disabled={busy} onClick={() => removeMember(removing)}>{detail.removeMember}</button>
+                <button type="button" className="governance-action" disabled={busy} onClick={() => setRemoving(null)}>{detail.keepMember}</button>
               </div>
             </div>
           ) : null}
 
           {canCreate ? (
             <form className="pp-roster-add" onSubmit={addMember}>
-              <h4 className="pp-subheading">Add a member to this household</h4>
+              <h4 className="pp-subheading">{detail.addHeading}</h4>
               <div className="pp-grid-2 pp-roster-add-fields">
                 <MemberPicker
                   accessToken={accessToken}
                   value={newMember}
                   onChange={setNewMember}
-                  label="Member"
-                  placeholder="Search a member by name, member number or phone"
-                  hint="Only existing members of the parish can be added."
+                  label={t.parish.fields.member}
+                  placeholder={t.parish.fields.memberSearch}
+                  hint={detail.memberHint}
                 />
                 <label className="governance-field">
-                  <span>Relationship</span>
+                  <span>{t.parish.fields.relationship}</span>
                   <select value={relationship} onChange={(event) => setRelationship(event.target.value as HouseholdRelationship)}>
-                    {RELATIONSHIP_OPTIONS.map((option) => <option key={option} value={option}>{option}</option>)}
+                    {RELATIONSHIP_OPTIONS.map((option) => <option key={option} value={option}>{labels.relationship[option as keyof typeof labels.relationship]}</option>)}
                   </select>
                 </label>
               </div>
               <div className="pp-actions">
-                <button type="submit" className="governance-primary" disabled={busy || !newMember}>Add member</button>
+                <button type="submit" className="governance-primary" disabled={busy || !newMember}>{detail.addMember}</button>
               </div>
             </form>
           ) : null}
@@ -371,6 +373,8 @@ function HouseholdDetailDialog({ accessToken, householdId, canEdit, canCreate, o
 }
 
 export function ParishHouseholds({ accessToken, permissions, revision, initialFilter, onSaved }: Props) {
+  const { t } = useTranslation();
+  const copy = t.parish.households;
   const canCreate = permissions.includes('registry.households:Create');
   const canEdit = permissions.includes('registry.households:Edit');
 
@@ -427,49 +431,49 @@ export function ParishHouseholds({ accessToken, permissions, revision, initialFi
 
   return (
     <div className="pp-section">
-      <section className="pp-stats pp-stats-compact" aria-label="Household figures">
+      <section className="pp-stats pp-stats-compact" aria-label={copy.figuresLabel}>
         <article className="pp-stat">
-          <span className="pp-stat-label">Households</span>
+          <span className="pp-stat-label">{copy.title}</span>
           <strong>{loading && households.length === 0 ? '—' : households.length}</strong>
-          <small>{activeCount} active</small>
+          <small>{copy.activeCount(String(activeCount))}</small>
         </article>
         <article className="pp-stat">
-          <span className="pp-stat-label">Without a head</span>
+          <span className="pp-stat-label">{copy.withoutHead}</span>
           <strong>{loading && households.length === 0 ? '—' : withoutHead}</strong>
-          <small>active households to assign</small>
+          <small>{copy.withoutHeadHint}</small>
         </article>
         <article className="pp-stat">
-          <span className="pp-stat-label">Members on rosters</span>
+          <span className="pp-stat-label">{copy.rosterMembers}</span>
           <strong>{households.reduce((sum, household) => sum + household.memberCount, 0)}</strong>
-          <small>across all households</small>
+          <small>{copy.acrossAll}</small>
         </article>
       </section>
 
       <div className="pp-toolbar">
         <div className="pp-toolbar-main">
           <label className="pp-search">
-            <span className="sr-only">Search households</span>
+            <span className="sr-only">{copy.searchLabel}</span>
             <svg aria-hidden="true" viewBox="0 0 20 20" fill="none"><circle cx="9" cy="9" r="6"/><path d="m13.5 13.5 3.5 3.5"/></svg>
             <input
               type="search"
               value={search}
               onChange={(event) => setSearch(event.target.value)}
-              placeholder="Search by household number, name, head or phone"
+              placeholder={copy.searchPlaceholder}
             />
           </label>
           <label className="pp-filter">
-            <span>Status</span>
+            <span>{t.parish.fields.status}</span>
             <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
-              <option value="all">All households</option>
-              <option value="active">Active</option>
-              <option value="inactive">Inactive</option>
+              <option value="all">{copy.all}</option>
+              <option value="active">{t.parish.labels.status.Active}</option>
+              <option value="inactive">{t.parish.labels.status.Inactive}</option>
             </select>
           </label>
         </div>
         <div className="pp-toolbar-actions">
           {canCreate ? (
             <button type="button" className="governance-primary pp-primary-button" onClick={() => setFormTarget({ household: null })}>
-              <span aria-hidden="true">+</span> Register household
+              <span aria-hidden="true">+</span> {copy.register}
             </button>
           ) : null}
         </div>
@@ -478,7 +482,7 @@ export function ParishHouseholds({ accessToken, permissions, revision, initialFi
       {error ? (
         <div className="pp-state pp-state-error" role="alert">
           <p>{error}</p>
-          <button type="button" className="governance-action" onClick={() => setLocalRevision((value) => value + 1)}>Try again</button>
+          <button type="button" className="governance-action" onClick={() => setLocalRevision((value) => value + 1)}>{t.parish.common.tryAgain}</button>
         </div>
       ) : null}
 
@@ -486,24 +490,24 @@ export function ParishHouseholds({ accessToken, permissions, revision, initialFi
         <table className="governance-table pp-table">
           <thead>
             <tr>
-              <th scope="col">Household #</th>
-              <th scope="col">Name</th>
-              <th scope="col">Head of household</th>
-              <th scope="col">Location</th>
-              <th scope="col">Members</th>
-              <th scope="col">Actions</th>
+              <th scope="col">{copy.columns.number}</th>
+              <th scope="col">{copy.columns.name}</th>
+              <th scope="col">{copy.columns.head}</th>
+              <th scope="col">{copy.columns.location}</th>
+              <th scope="col">{copy.columns.members}</th>
+              <th scope="col">{copy.columns.actions}</th>
             </tr>
           </thead>
           <tbody>
             {loading && households.length === 0 ? (
-              <tr><td className="governance-empty" colSpan={6} role="status">Loading households…</td></tr>
+              <tr><td className="governance-empty" colSpan={6} role="status">{copy.loading}</td></tr>
             ) : null}
             {!loading && filtered.length === 0 ? (
               <tr>
                 <td className="governance-empty" colSpan={6}>
                   {households.length === 0
-                    ? `No households registered yet.${canCreate ? ' Use “Register household” to add the first one.' : ''}`
-                    : 'No households match this search.'}
+                    ? `${copy.empty}${canCreate ? copy.emptyHint : ''}`
+                    : copy.noMatch}
                 </td>
               </tr>
             ) : null}
@@ -513,15 +517,15 @@ export function ParishHouseholds({ accessToken, permissions, revision, initialFi
                 <td>
                   <button type="button" className="pp-link-button" onClick={() => setDetailId(household.id)}>{household.name}</button>
                 </td>
-                <td>{household.headName ?? <span className="governance-muted">Not assigned</span>}</td>
+                <td>{household.headName ?? <span className="governance-muted">{t.parish.common.notAssigned}</span>}</td>
                 <td>{memberLocationText(household)}</td>
                 <td>{household.memberCount}</td>
                 <td className="pp-actions-cell">
                   <RowMenu
-                    label={`Actions for household ${household.name}`}
+                    label={copy.actionsFor(household.name)}
                     items={[
-                      { label: 'Open household roster', onClick: () => setDetailId(household.id) },
-                      ...(canEdit ? [{ label: 'Edit household', onClick: () => setFormTarget({ household }) }] : []),
+                      { label: copy.openRoster, onClick: () => setDetailId(household.id) },
+                      ...(canEdit ? [{ label: copy.edit, onClick: () => setFormTarget({ household }) }] : []),
                     ]}
                   />
                 </td>

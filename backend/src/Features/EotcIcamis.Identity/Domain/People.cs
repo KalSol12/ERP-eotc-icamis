@@ -26,6 +26,9 @@ public class Person : TenantEntity
 
     public string? Email { get; set; }
 
+    /// <summary>National identity number (Fayda/FIN). Unique per church when set.</summary>
+    public string? NationalId { get; set; }
+
     public DateOnly? DateOfBirth { get; set; }
 
     public string? Gender { get; set; }

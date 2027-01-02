@@ -355,4 +355,35 @@ public sealed class WorkflowApplicationService
             .ThenByDescending(m => m.Priority)
             .ToListAsync(cancellationToken);
     }
+
+    /// <summary>
+    /// Lists running and completed workflow instances for a church, newest first, so that an approver
+    /// can find the work awaiting them. The subject is returned by type and identifier, keeping the
+    /// workflow module free of cross-module references (Blueprint section 10.1).
+    /// </summary>
+    public async Task<IReadOnlyList<WorkflowInstance>> ListInstancesAsync(
+        Guid churchId,
+        string? domain,
+        WorkflowInstanceStatus? status,
+        CancellationToken cancellationToken = default)
+    {
+        var query = _db.WorkflowInstances
+            .IgnoreQueryFilters()
+            .Where(instance => instance.ChurchId == churchId);
+
+        if (!string.IsNullOrWhiteSpace(domain))
+        {
+            query = query.Where(instance => instance.Domain == domain);
+        }
+
+        if (status is { } filter)
+        {
+            query = query.Where(instance => instance.Status == filter);
+        }
+
+        return await query
+            .OrderByDescending(instance => instance.RequestedAtUtc)
+            .Take(200)
+            .ToListAsync(cancellationToken);
+    }
 }

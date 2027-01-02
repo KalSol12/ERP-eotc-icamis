@@ -273,7 +273,9 @@ namespace EotcIcamis.Infrastructure.Persistence.Migrations.ParishRegistry
 
                     b.HasKey("Id");
 
-                    b.HasIndex("ChurchId", "HouseholdId", "PersonId")
+                    b.HasIndex("ChurchId", "HouseholdId");
+
+                    b.HasIndex("ChurchId", "PersonId")
                         .IsUnique();
 
                     b.ToTable("household_members", "parish_registry");
@@ -544,6 +546,92 @@ namespace EotcIcamis.Infrastructure.Persistence.Migrations.ParishRegistry
                         .HasFilter("\"Status\" = 0");
 
                     b.ToTable("memberships", "parish_registry");
+                });
+
+            modelBuilder.Entity("EotcIcamis.ParishRegistry.Domain.ParishPerson", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ChurchId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateOnly?>("DateOfBirth")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Email")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<string>("FatherName")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("FirstName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("FullName")
+                        .IsRequired()
+                        .HasMaxLength(400)
+                        .HasColumnType("character varying(400)");
+
+                    b.Property<string>("FullNameAm")
+                        .HasMaxLength(400)
+                        .HasColumnType("character varying(400)");
+
+                    b.Property<string>("Gender")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("GrandfatherName")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTimeOffset?>("ModifiedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("ModifiedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("NationalId")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<string>("Phone")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.HasKey("Id");
+
+                    b.HasAlternateKey("ChurchId", "Id");
+
+                    b.HasIndex("ChurchId", "Code")
+                        .IsUnique();
+
+                    b.HasIndex("ChurchId", "FullName");
+
+                    b.HasIndex("ChurchId", "NationalId")
+                        .IsUnique()
+                        .HasFilter("\"NationalId\" IS NOT NULL");
+
+                    b.ToTable("people", "parish_registry");
                 });
 
             modelBuilder.Entity("EotcIcamis.ParishRegistry.Domain.SacramentRegisterEntry", b =>

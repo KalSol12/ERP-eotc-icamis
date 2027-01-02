@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { useTranslation } from '../i18n';
 import { MembershipManagement } from './parish/MembershipManagement';
 import { ParishConfessors } from './parish/ParishConfessors';
 import { ParishDashboard } from './parish/ParishDashboard';
@@ -13,9 +14,6 @@ type Props = { accessToken: string; permissions: string[] };
 
 type SectionDefinition = {
   id: SectionId;
-  label: string;
-  shortLabel: string;
-  description: string;
   page: string;
   icon: ReactNode;
 };
@@ -23,71 +21,49 @@ type SectionDefinition = {
 const SECTIONS: SectionDefinition[] = [
   {
     id: 'dashboard',
-    label: 'Parish Dashboard',
-    shortLabel: 'Dashboard',
-    description: 'Live parish statistics, recent registrations and pending administrative tasks.',
     page: 'registry.memberships',
     icon: <><rect x="3" y="3" width="7" height="9" rx="1.5" /><rect x="14" y="3" width="7" height="5" rx="1.5" /><rect x="14" y="12" width="7" height="9" rx="1.5" /><rect x="3" y="16" width="7" height="5" rx="1.5" /></>,
   },
   {
     id: 'members',
-    label: 'Members',
-    shortLabel: 'Members',
-    description: 'Search the member directory, register parishioners and open complete member profiles.',
     page: 'registry.memberships',
     icon: <><circle cx="9" cy="8" r="3" /><path d="M3 20v-2a6 6 0 0 1 12 0v2M16 5a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 5" /></>,
   },
   {
     id: 'memberships',
-    label: 'Membership Management',
-    shortLabel: 'Membership',
-    description: 'Follow the membership lifecycle: status changes with reasons, history and previous records.',
     page: 'registry.memberships',
     icon: <><path d="M4 6h16M4 12h16M4 18h10" /><circle cx="18" cy="18" r="3" /></>,
   },
   {
     id: 'households',
-    label: 'Households',
-    shortLabel: 'Households',
-    description: 'Register households, assign heads and manage household rosters.',
     page: 'registry.households',
     icon: <><path d="m3 10 9-7 9 7v10H5V10" /><path d="M9 20v-7h6v7" /></>,
   },
   {
     id: 'sacraments',
-    label: 'Sacramental Records',
-    shortLabel: 'Sacraments',
-    description: 'Baptism, marriage, death and burial registers with append-only corrections.',
     page: 'registry.sacraments',
     icon: <><path d="M12 5c-3-2-6-2-9-1v15c3-1 6-1 9 1 3-2 6-2 9-1V4c-3-1-6-1-9 1zM12 5v15" /></>,
   },
   {
     id: 'confessors',
-    label: 'Confessor Management',
-    shortLabel: 'Confessors',
-    description: 'Assign and review ንስሐ አባት (confessors) for active members.',
     page: 'registry.memberships',
     icon: <><path d="M12 3v18M7 8h10M5 13h14" /><rect x="9" y="2" width="6" height="4" rx="1" /></>,
   },
   {
     id: 'reports',
-    label: 'Reports',
-    shortLabel: 'Reports',
-    description: 'Registration, household, demographic and sacramental reports with CSV export.',
     page: 'registry.memberships',
     icon: <><path d="M5 20V10M12 20V4M19 20v-7" /><path d="M3 20h18" /></>,
   },
   {
     id: 'imports',
-    label: 'Import Registers',
-    shortLabel: 'Import',
-    description: 'Upload legacy register workbooks and JSON batches with validation before commit.',
     page: 'registry.memberships',
     icon: <><path d="M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5" /></>,
   },
 ];
 
 export function ParishRegistryWorkspace({ accessToken, permissions }: Props) {
+  const { t } = useTranslation();
+  const shell = t.parish.shell;
   const canImportAny = permissions.includes('registry.memberships:Import') || permissions.includes('registry.sacraments:Import');
   const visible = SECTIONS.filter((section) =>
     section.id === 'imports' ? canImportAny : permissions.includes(`${section.page}:View`));
@@ -160,11 +136,12 @@ export function ParishRegistryWorkspace({ accessToken, permissions }: Props) {
   if (!selected) {
     return (
       <div className="pp-workspace">
-        <p className="pp-state" role="status">No Parish Registry pages are available for your account.</p>
+        <p className="pp-state" role="status">{shell.noPages}</p>
       </div>
     );
   }
 
+  const selectedCopy = shell.sections[selected.id];
   const canRegister = permissions.includes('registry.memberships:Create');
 
   return (
@@ -176,14 +153,14 @@ export function ParishRegistryWorkspace({ accessToken, permissions }: Props) {
           </span>
           <div>
             <nav className="pp-breadcrumb" aria-label="Breadcrumb">
-              <span>EOTC ICAMIS</span>
+              <span>{shell.home}</span>
               <span aria-hidden="true">/</span>
-              <button type="button" onClick={() => navigate(visible.some((entry) => entry.id === 'dashboard') ? 'dashboard' : selected.id)}>Parish Registry</button>
+              <button type="button" onClick={() => navigate(visible.some((entry) => entry.id === 'dashboard') ? 'dashboard' : selected.id)}>{shell.module}</button>
               <span aria-hidden="true">/</span>
-              <span aria-current="page">{selected.label}</span>
+              <span aria-current="page">{selectedCopy.label}</span>
             </nav>
-            <h2>{selected.label}</h2>
-            <p className="pp-header-description">{selected.description}</p>
+            <h2>{selectedCopy.label}</h2>
+            <p className="pp-header-description">{selectedCopy.description}</p>
           </div>
         </div>
       </header>
@@ -191,13 +168,13 @@ export function ParishRegistryWorkspace({ accessToken, permissions }: Props) {
       {notice ? (
         <p className="governance-feedback pp-notice" role="status">
           <span>{notice}</span>
-          <button type="button" className="pp-notice-dismiss" aria-label="Dismiss notification" onClick={() => setNotice('')}>×</button>
+          <button type="button" className="pp-notice-dismiss" aria-label={shell.dismissNotice} onClick={() => setNotice('')}>×</button>
         </p>
       ) : null}
 
       <div className="pp-layout">
         <aside>
-          <nav className="pp-nav" aria-label="Parish Registry sections">
+          <nav className="pp-nav" aria-label={shell.sectionsLabel}>
             {visible.map((entry) => (
               <button
                 key={entry.id}
@@ -210,8 +187,8 @@ export function ParishRegistryWorkspace({ accessToken, permissions }: Props) {
                   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">{entry.icon}</svg>
                 </span>
                 <span className="pp-nav-text">
-                  <strong>{entry.shortLabel}</strong>
-                  <small>{entry.label}</small>
+                  <strong>{shell.sections[entry.id].shortLabel}</strong>
+                  <small>{shell.sections[entry.id].label}</small>
                 </span>
               </button>
             ))}
@@ -276,7 +253,7 @@ export function ParishRegistryWorkspace({ accessToken, permissions }: Props) {
               permissions={permissions}
               onCommitted={() => {
                 setRevision((value) => value + 1);
-                setNotice('Import committed. Registry data refreshed.');
+                setNotice(shell.importCommitted);
               }}
             />
           ) : null}

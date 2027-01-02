@@ -1,5 +1,4 @@
 using EotcIcamis.Core.Abstractions;
-using EotcIcamis.Identity.Domain;
 using EotcIcamis.Infrastructure.Persistence;
 using EotcIcamis.Infrastructure.Services;
 using EotcIcamis.Organization.Domain;
@@ -50,8 +49,8 @@ public class ParishRegistryPostgresTests
             var church = new Church { Code = Guid.NewGuid().ToString("N"), Name = "Registry test parish" };
             var user = new TestUser(church.Id);
             var clock = new SystemClock();
-            var organization = new OrganizationDbContext(new DbContextOptionsBuilder<OrganizationDbContext>().UseNpgsql(work.Connection).Options, user, clock, work);
             var identity = new IdentityDbContext(new DbContextOptionsBuilder<IdentityDbContext>().UseNpgsql(work.Connection).Options, user, clock, work);
+            var organization = new OrganizationDbContext(new DbContextOptionsBuilder<OrganizationDbContext>().UseNpgsql(work.Connection).Options, user, clock, work);
             var registry = new ParishRegistryDbContext(new DbContextOptionsBuilder<ParishRegistryDbContext>().UseNpgsql(work.Connection).Options, user, clock, work);
             var audit = new AuditDbContext(new DbContextOptionsBuilder<AuditDbContext>().UseNpgsql(work.Connection).Options, user, clock, work);
             organization.Churches.Add(church);
@@ -74,12 +73,11 @@ public class ParishRegistryPostgresTests
     public async Task PersonReferenceAndMembershipHistoryRoundTrip()
     {
         await using var f = await Fixture.CreateAsync();
-        var person = new Person { Code = "P1", FirstName = "Test", FullName = "Test Person" };
-        f.Identity.People.Add(person);
-        await f.Identity.SaveChangesAsync();
-        var directory = new PersonDirectory(f.Identity);
-        Assert.True(await directory.PersonExistsAsync(person.Id));
-        Assert.False(await directory.PersonExistsAsync(Guid.NewGuid()));
+        var person = new ParishPerson { Code = "P1", FirstName = "Test", FullName = "Test Person" };
+        f.Registry.People.Add(person);
+        await f.Registry.SaveChangesAsync();
+        Assert.True(await f.Registry.People.AnyAsync(p => p.Id == person.Id));
+        Assert.False(await f.Registry.People.AnyAsync(p => p.Id == Guid.NewGuid()));
         var membership = new ParishMembership { PersonId = person.Id, MemberNumber = "M1", JoinedDate = new DateOnly(2025, 1, 1) };
         f.Registry.Memberships.Add(membership);
         f.Registry.MembershipStatusEntries.Add(new MembershipStatusEntry { MembershipId = membership.Id, Status = MembershipStatus.Active, EffectiveDate = membership.JoinedDate });
@@ -91,7 +89,7 @@ public class ParishRegistryPostgresTests
         f.Registry.ChangeTracker.Clear();
         Assert.Equal(person.Id, (await f.Registry.Memberships.SingleAsync()).PersonId);
         Assert.Equal(2, await f.Registry.MembershipStatusEntries.CountAsync());
-        Assert.Equal("Test Person", (await f.Identity.People.SingleAsync()).FullName);
+        Assert.Equal("Test Person", (await f.Registry.People.SingleAsync()).FullName);
     }
 
     [ParishPostgresFact]

@@ -82,6 +82,7 @@ public sealed record PersonDetailDto(
     DateOnly? DateOfBirth,
     string? Phone,
     string? Email,
+    string? NationalId,
     bool IsActive,
     int? AgeYears,
     string AgeGroup);
@@ -212,7 +213,8 @@ public sealed record RegisterMemberRequest(
     string? SecondaryPhone,
     DateOnly? BaptismDate = null,
     string? BaptismLocation = null,
-    string? BaptismOfficiant = null);
+    string? BaptismOfficiant = null,
+    string? NationalId = null);
 
 public sealed record RegisterMemberResult(Guid MembershipId, Guid PersonId, string MemberNumber, string FullName);
 
@@ -222,7 +224,8 @@ public sealed record UpdateMemberPersonRequest(
     string? Gender,
     DateOnly? DateOfBirth,
     string? Phone,
-    string? Email);
+    string? Email,
+    string? NationalId = null);
 
 public sealed record AssignConfessorRequest(Guid? ConfessorPersonId, string? ConfessorName);
 

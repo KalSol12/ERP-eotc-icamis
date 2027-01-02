@@ -1,5 +1,6 @@
 // Human readable browser links for workspace modules.
 const moduleSlugs: Record<string, string> = {
+  dashboard: 'dashboard',
   platform: 'platform',
   organization: 'organization',
   identity: 'identity-and-access',

@@ -41,7 +41,7 @@ export function RowMenu({ label, items }: { label: string; items: RowMenuItem[] 
             key={item.label}
             type="button"
             role="menuitem"
-            className={item.danger ? 'is-danger' : undefined}
+            className={item.danger ? 'is-destructive' : undefined}
             onClick={(event) => run(item, event)}
           >
             {item.label}

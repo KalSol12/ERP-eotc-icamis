@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { getParishData } from '../../api';
+import { useTranslation } from '../../i18n';
 import { formatDate, statusLabel } from './helpers';
 import type { CountItem, ParishDashboard as DashboardData, SectionId } from './types';
 
@@ -42,6 +43,9 @@ function DistributionList({ title, items, emptyText }: { title: string; items: C
 }
 
 export function ParishDashboard({ accessToken, canRegister, onOpenMember, onNavigate, onRegisterMember, revision }: Props) {
+  const { t } = useTranslation();
+  const copy = t.parish.dashboard;
+  const labels = t.parish.labels;
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -60,14 +64,14 @@ export function ParishDashboard({ accessToken, canRegister, onOpenMember, onNavi
   useEffect(() => load(), [load, revision]);
 
   if (loading && !data) {
-    return <p className="pp-state" role="status">Loading the parish overview…</p>;
+    return <p className="pp-state" role="status">{copy.loading}</p>;
   }
 
   if (error && !data) {
     return (
       <div className="pp-state pp-state-error" role="alert">
         <p>{error}</p>
-        <button type="button" className="governance-action" onClick={() => load()}>Try again</button>
+        <button type="button" className="governance-action" onClick={() => load()}>{t.parish.common.tryAgain}</button>
       </div>
     );
   }
@@ -78,16 +82,13 @@ export function ParishDashboard({ accessToken, canRegister, onOpenMember, onNavi
   if (isEmpty) {
     return (
       <section className="pp-panel pp-empty-panel">
-        <h3 className="pp-panel-title">Your parish registry is ready</h3>
-        <p className="governance-muted">
-          The dashboard draws every figure from live parish records. Register the first member or household to see
-          membership, household and sacramental statistics here.
-        </p>
+        <h3 className="pp-panel-title">{copy.emptyTitle}</h3>
+        <p className="governance-muted">{copy.emptyBody}</p>
         <div className="pp-actions">
           {canRegister ? (
-            <button type="button" className="governance-primary" onClick={onRegisterMember}>Register the first member</button>
+            <button type="button" className="governance-primary" onClick={onRegisterMember}>{copy.registerFirstMember}</button>
           ) : null}
-          <button type="button" className="governance-action" onClick={() => onNavigate('households')}>Open households</button>
+          <button type="button" className="governance-action" onClick={() => onNavigate('households')}>{copy.openHouseholds}</button>
         </div>
       </section>
     );
@@ -101,70 +102,70 @@ export function ParishDashboard({ accessToken, canRegister, onOpenMember, onNavi
     <div className="pp-dashboard">
       {error ? <p className="governance-feedback is-error" role="alert">{error}</p> : null}
 
-      <section className="pp-stats" aria-label="Key parish figures">
+      <section className="pp-stats" aria-label={copy.keyFigures}>
         <article className="pp-stat">
-          <span className="pp-stat-label">Registered members</span>
+          <span className="pp-stat-label">{copy.registeredMembers}</span>
           <strong>{numberFormat.format(data.totalMembers)}</strong>
-          <small>{numberFormat.format(data.newRegistrationsLast30Days)} new in the last 30 days</small>
+          <small>{copy.newInLast30Days(String(data.newRegistrationsLast30Days))}</small>
         </article>
         <article className="pp-stat">
-          <span className="pp-stat-label">Active members</span>
+          <span className="pp-stat-label">{copy.activeMembers}</span>
           <strong>{numberFormat.format(data.activeMembers)}</strong>
-          <small>{numberFormat.format(closed)} closed records preserved</small>
+          <small>{copy.closedRecords(String(closed))}</small>
         </article>
         <article className="pp-stat">
-          <span className="pp-stat-label">Households</span>
+          <span className="pp-stat-label">{copy.households}</span>
           <strong>{numberFormat.format(data.totalHouseholds)}</strong>
-          <small>{numberFormat.format(data.activeHouseholds)} active</small>
+          <small>{copy.activeHouseholds(String(data.activeHouseholds))}</small>
         </article>
         <article className="pp-stat">
-          <span className="pp-stat-label">Without a household</span>
+          <span className="pp-stat-label">{copy.withoutHousehold}</span>
           <strong>{numberFormat.format(data.membersWithoutHousehold)}</strong>
-          <small>active members to link</small>
+          <small>{copy.withoutHouseholdHint}</small>
         </article>
         <article className="pp-stat">
-          <span className="pp-stat-label">Sacramental records</span>
+          <span className="pp-stat-label">{copy.sacramentalRecords}</span>
           <strong>{numberFormat.format(data.sacramentEntries)}</strong>
-          <small>across every register</small>
+          <small>{copy.sacramentalRecordsHint}</small>
         </article>
         <article className="pp-stat">
-          <span className="pp-stat-label">New registrations</span>
+          <span className="pp-stat-label">{copy.newRegistrations}</span>
           <strong>{numberFormat.format(data.newRegistrationsLast30Days)}</strong>
-          <small>recorded in the last 30 days</small>
+          <small>{copy.newRegistrationsHint}</small>
         </article>
       </section>
 
-      <section className="pp-panel" aria-label="Gender distribution">
-        <h3 className="pp-panel-title">Members by gender</h3>
+      <section className="pp-panel" aria-label={copy.genderPanel}>
+        <h3 className="pp-panel-title">{copy.genderTitle}</h3>
         <div className="pp-gender-bar" aria-hidden="true">
           <span className="pp-gender-male" style={{ width: `${genderShare(data.maleMembers)}%` }} />
           <span className="pp-gender-female" style={{ width: `${genderShare(data.femaleMembers)}%` }} />
           <span className="pp-gender-unknown" style={{ width: `${genderShare(data.unknownGenderMembers)}%` }} />
         </div>
         <ul className="pp-gender-legend">
-          <li><i className="pp-dot pp-gender-male" aria-hidden="true" />Male <strong>{numberFormat.format(data.maleMembers)}</strong></li>
-          <li><i className="pp-dot pp-gender-female" aria-hidden="true" />Female <strong>{numberFormat.format(data.femaleMembers)}</strong></li>
-          <li><i className="pp-dot pp-gender-unknown" aria-hidden="true" />Not recorded <strong>{numberFormat.format(data.unknownGenderMembers)}</strong></li>
+          <li><i className="pp-dot pp-gender-male" aria-hidden="true" />{copy.genderMale} <strong>{numberFormat.format(data.maleMembers)}</strong></li>
+          <li><i className="pp-dot pp-gender-female" aria-hidden="true" />{copy.genderFemale} <strong>{numberFormat.format(data.femaleMembers)}</strong></li>
+          <li><i className="pp-dot pp-gender-unknown" aria-hidden="true" />{copy.genderNotRecorded} <strong>{numberFormat.format(data.unknownGenderMembers)}</strong></li>
         </ul>
       </section>
 
       <div className="pp-grid-2">
-        <DistributionList title="Membership status" items={data.statusDistribution} emptyText="No membership records yet." />
-        <DistributionList title="Age groups" items={data.ageGroups} emptyText="No member birth dates recorded yet." />
+        <DistributionList title={copy.membershipStatus} items={data.statusDistribution} emptyText={copy.membershipStatusEmpty} />
+        <DistributionList title={copy.ageGroups} items={data.ageGroups} emptyText={copy.ageGroupsEmpty} />
       </div>
 
       <div className="pp-grid-2">
-        <section className="pp-panel" aria-label="Pending administrative tasks">
-          <h3 className="pp-panel-title">Pending administrative tasks</h3>
+        <section className="pp-panel" aria-label={copy.tasksPanel}>
+          <h3 className="pp-panel-title">{copy.tasksTitle}</h3>
           <ul className="pp-tasks">
             {data.pendingTasks.map((task) => (
               <li key={task.key} className={task.count === 0 ? 'is-complete' : ''}>
                 <div>
                   <strong>{task.title}</strong>
-                  <p>{task.count === 0 ? 'Nothing outstanding.' : task.description}</p>
+                  <p>{task.count === 0 ? copy.nothingOutstanding : task.description}</p>
                 </div>
                 <div className="pp-task-side">
-                  <span className="pp-task-count" aria-label={`${task.count} pending`}>{numberFormat.format(task.count)}</span>
+                  <span className="pp-task-count" aria-label={copy.pendingCount(String(task.count))}>{numberFormat.format(task.count)}</span>
                   {task.count > 0 ? (
                     <button
                       type="button"
@@ -174,10 +175,10 @@ export function ParishDashboard({ accessToken, canRegister, onOpenMember, onNavi
                         task.key === 'members-without-household' ? 'household:none' : undefined,
                       )}
                     >
-                      Review
+                      {copy.review}
                     </button>
                   ) : (
-                    <span className="pp-task-done">Done</span>
+                    <span className="pp-task-done">{copy.done}</span>
                   )}
                 </div>
               </li>
@@ -185,14 +186,14 @@ export function ParishDashboard({ accessToken, canRegister, onOpenMember, onNavi
           </ul>
         </section>
 
-        <DistributionList title="Sacramental records by register" items={data.sacramentsByType} emptyText="No sacramental records yet." />
+        <DistributionList title={copy.sacramentsByRegister} items={data.sacramentsByType} emptyText={copy.sacramentsByRegisterEmpty} />
       </div>
 
       <div className="pp-grid-2">
-        <section className="pp-panel" aria-label="Recent registrations">
-          <h3 className="pp-panel-title">Recent registrations</h3>
+        <section className="pp-panel" aria-label={copy.recentRegistrationsPanel}>
+          <h3 className="pp-panel-title">{copy.recentRegistrationsTitle}</h3>
           {data.recentRegistrations.length === 0 ? (
-            <p className="governance-muted">No members registered yet.</p>
+            <p className="governance-muted">{copy.recentRegistrationsEmpty}</p>
           ) : (
             <ul className="pp-timeline">
               {data.recentRegistrations.map((item) => (
@@ -204,8 +205,8 @@ export function ParishDashboard({ accessToken, canRegister, onOpenMember, onNavi
                       <small>{item.memberNumber}{item.fullNameAm ? ` · ${item.fullNameAm}` : ''}</small>
                     </span>
                     <span className="pp-timeline-side">
-                      <span className="pp-chip" data-status={statusLabel(item.status)}>{statusLabel(item.status)}</span>
-                      <small>Joined {formatDate(item.joinedDate)}</small>
+                      <span className="pp-chip" data-status={statusLabel(item.status)}>{labels.status[statusLabel(item.status) as keyof typeof labels.status] ?? statusLabel(item.status)}</span>
+                      <small>{copy.joined(formatDate(item.joinedDate))}</small>
                     </span>
                   </button>
                 </li>
@@ -214,10 +215,10 @@ export function ParishDashboard({ accessToken, canRegister, onOpenMember, onNavi
           )}
         </section>
 
-        <section className="pp-panel" aria-label="Recent membership status changes">
-          <h3 className="pp-panel-title">Recent membership status changes</h3>
+        <section className="pp-panel" aria-label={copy.recentStatusChangesPanel}>
+          <h3 className="pp-panel-title">{copy.recentStatusChangesTitle}</h3>
           {data.recentStatusChanges.length === 0 ? (
-            <p className="governance-muted">No status changes recorded yet.</p>
+            <p className="governance-muted">{copy.recentStatusChangesEmpty}</p>
           ) : (
             <ul className="pp-timeline">
               {data.recentStatusChanges.map((item) => (
@@ -225,11 +226,11 @@ export function ParishDashboard({ accessToken, canRegister, onOpenMember, onNavi
                   <button type="button" className="pp-timeline-link" onClick={() => onOpenMember(item.membershipId)}>
                     <span className="pp-timeline-main">
                       <strong>{item.fullName}</strong>
-                      <small>{item.memberNumber} · {item.reason || 'No reason recorded'}</small>
+                      <small>{item.memberNumber} · {item.reason || copy.noReason}</small>
                     </span>
                     <span className="pp-timeline-side">
-                      <span className="pp-chip" data-status={statusLabel(item.status)}>{statusLabel(item.status)}</span>
-                      <small>Effective {formatDate(item.effectiveDate)}</small>
+                      <span className="pp-chip" data-status={statusLabel(item.status)}>{labels.status[statusLabel(item.status) as keyof typeof labels.status] ?? statusLabel(item.status)}</span>
+                      <small>{copy.effective(formatDate(item.effectiveDate))}</small>
                     </span>
                   </button>
                 </li>
