@@ -199,8 +199,12 @@ static string? BuildConnectionStringFromDatabaseUrl(string? databaseUrl)
     var sslMode = uri.Query.Contains("sslmode=require", StringComparison.OrdinalIgnoreCase)
         ? Npgsql.SslMode.Require
         : Npgsql.SslMode.Prefer;
+    var channelBinding = uri.Query.Contains("channel_binding=require", StringComparison.OrdinalIgnoreCase)
+        ? Npgsql.ChannelBinding.Require
+        : Npgsql.ChannelBinding.Prefer;
+    var isPooler = uri.Host.Contains("-pooler", StringComparison.OrdinalIgnoreCase);
 
-    return new Npgsql.NpgsqlConnectionStringBuilder
+    var csb = new Npgsql.NpgsqlConnectionStringBuilder
     {
         Host = uri.Host,
         Port = uri.Port > 0 ? uri.Port : 5432,
@@ -208,7 +212,17 @@ static string? BuildConnectionStringFromDatabaseUrl(string? databaseUrl)
         Username = username,
         Password = password,
         SslMode = sslMode,
-    }.ConnectionString;
+        ChannelBinding = channelBinding,
+    };
+
+    if (isPooler)
+    {
+        // Avoid prepared-statement/reset incompatibilities on Neon/PgBouncer transaction poolers.
+        csb.NoResetOnClose = true;
+        csb.MaxAutoPrepare = 0;
+    }
+
+    return csb.ConnectionString;
 }
 
 static async Task ApplyAllMigrationsAsync(WebApplication app)
