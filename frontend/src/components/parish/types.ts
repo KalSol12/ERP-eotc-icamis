@@ -100,6 +100,7 @@ export type PersonDetail = {
   dateOfBirth: string | null;
   phone: string | null;
   email: string | null;
+  nationalId: string | null;
   isActive: boolean;
   ageYears: number | null;
   ageGroup: string;

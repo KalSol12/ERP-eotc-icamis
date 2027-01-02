@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { getParishData } from '../../api';
+import { useTranslation } from '../../i18n';
 import { formatDate, initials, textOrDash } from './helpers';
 import { AssignConfessorDialog } from './ProfileDialogs';
 import { RowMenu } from './RowMenu';
@@ -20,6 +21,8 @@ type Target = {
 };
 
 export function ParishConfessors({ accessToken, permissions, revision, onSaved }: Props) {
+  const { t } = useTranslation();
+  const copy = t.parish.confessors;
   const canEdit = permissions.includes('registry.memberships:Edit');
   const [data, setData] = useState<ConfessorDirectory | null>(null);
   const [loading, setLoading] = useState(true);
@@ -69,34 +72,34 @@ export function ParishConfessors({ accessToken, permissions, revision, onSaved }
 
   return (
     <div className="pp-section">
-      <section className="pp-stats pp-stats-compact" aria-label="Confessor figures">
+      <section className="pp-stats pp-stats-compact" aria-label={copy.figuresLabel}>
         <article className="pp-stat">
-          <span className="pp-stat-label">Members with a confessor</span>
+          <span className="pp-stat-label">{copy.withConfessor}</span>
           <strong>{loading && !data ? '—' : assignments.length}</strong>
-          <small>active members assigned</small>
+          <small>{copy.withConfessorHint}</small>
         </article>
         <article className="pp-stat">
-          <span className="pp-stat-label">Without a confessor</span>
+          <span className="pp-stat-label">{copy.withoutConfessor}</span>
           <strong>{loading && !data ? '—' : unassigned.length}</strong>
-          <small>active members to assign</small>
+          <small>{copy.withoutConfessorHint}</small>
         </article>
         <article className="pp-stat">
-          <span className="pp-stat-label">Confessors serving</span>
+          <span className="pp-stat-label">{copy.serving}</span>
           <strong>{loading && !data ? '—' : confessors.length}</strong>
-          <small>ንስሐ አባት serving members</small>
+          <small>{copy.servingHint}</small>
         </article>
       </section>
 
       {confessors.length > 0 ? (
-        <section className="pp-panel" aria-label="Confessors and their member counts">
-          <h3 className="pp-panel-title">Confessors serving this parish</h3>
+        <section className="pp-panel" aria-label={copy.servingPanelLabel}>
+          <h3 className="pp-panel-title">{copy.servingTitle}</h3>
           <ul className="pp-confessor-chips">
             {confessors.map((confessor) => (
               <li key={`${confessor.personId ?? confessor.name}`}>
                 <span className="pp-avatar" aria-hidden="true">{initials(confessor.name)}</span>
                 <span>
                   <strong>{confessor.name}</strong>
-                  <small>{confessor.assignedMemberCount} member{confessor.assignedMemberCount === 1 ? '' : 's'}{confessor.phone ? ` · ${confessor.phone}` : ''}</small>
+                  <small>{copy.memberCount(String(confessor.assignedMemberCount))}{confessor.phone ? ` · ${confessor.phone}` : ''}</small>
                 </span>
               </li>
             ))}
@@ -107,13 +110,13 @@ export function ParishConfessors({ accessToken, permissions, revision, onSaved }
       <div className="pp-toolbar">
         <div className="pp-toolbar-main">
           <label className="pp-search">
-            <span className="sr-only">Search confessor assignments</span>
+            <span className="sr-only">{copy.searchLabel}</span>
             <svg aria-hidden="true" viewBox="0 0 20 20" fill="none"><circle cx="9" cy="9" r="6"/><path d="m13.5 13.5 3.5 3.5"/></svg>
             <input
               type="search"
               value={search}
               onChange={(event) => setSearch(event.target.value)}
-              placeholder="Search by member name, member number or confessor"
+              placeholder={copy.searchPlaceholder}
             />
           </label>
         </div>
@@ -122,29 +125,29 @@ export function ParishConfessors({ accessToken, permissions, revision, onSaved }
       {error ? (
         <div className="pp-state pp-state-error" role="alert">
           <p>{error}</p>
-          <button type="button" className="governance-action" onClick={() => setLocalRevision((value) => value + 1)}>Try again</button>
+          <button type="button" className="governance-action" onClick={() => setLocalRevision((value) => value + 1)}>{t.parish.common.tryAgain}</button>
         </div>
       ) : null}
 
-      <section aria-label="Members without a confessor">
+      <section aria-label={copy.withoutPanel}>
         <div className="pp-panel-head">
-          <h3 className="pp-panel-title">Members without a confessor ({unassigned.length})</h3>
+          <h3 className="pp-panel-title">{copy.withoutTitle(String(unassigned.length))}</h3>
         </div>
         {loading && !data ? (
-          <p className="pp-state" role="status">Loading confessor records…</p>
+          <p className="pp-state" role="status">{copy.loading}</p>
         ) : filteredUnassigned.length === 0 ? (
           <p className="governance-muted pp-empty-inline">
-            {unassigned.length === 0 ? 'Every active member has a confessor recorded.' : 'No unassigned members match this search.'}
+            {unassigned.length === 0 ? copy.everyoneAssigned : copy.noUnassignedMatch}
           </p>
         ) : (
           <div className="governance-table-wrap">
             <table className="governance-table pp-table">
               <thead>
                 <tr>
-                  <th scope="col">Member</th>
-                  <th scope="col">Member #</th>
-                  <th scope="col">Joined</th>
-                  <th scope="col">Actions</th>
+                  <th scope="col">{copy.columns.member}</th>
+                  <th scope="col">{copy.columns.memberNumber}</th>
+                  <th scope="col">{copy.columns.joined}</th>
+                  <th scope="col">{copy.columns.actions}</th>
                 </tr>
               </thead>
               <tbody>
@@ -165,9 +168,9 @@ export function ParishConfessors({ accessToken, permissions, revision, onSaved }
                           className="governance-action"
                           onClick={() => setTarget({ membershipId: row.membershipId, memberName: row.memberName, memberPersonId: row.personId, current: null })}
                         >
-                          Assign confessor
+                          {copy.assign}
                         </button>
-                      ) : <span className="governance-muted">View only</span>}
+                      ) : <span className="governance-muted">{t.parish.common.viewOnly}</span>}
                     </td>
                   </tr>
                 ))}
@@ -177,24 +180,24 @@ export function ParishConfessors({ accessToken, permissions, revision, onSaved }
         )}
       </section>
 
-      <section aria-label="Members with a confessor">
+      <section aria-label={copy.withPanel}>
         <div className="pp-panel-head">
-          <h3 className="pp-panel-title">Current confessor assignments ({assignments.length})</h3>
+          <h3 className="pp-panel-title">{copy.currentTitle(String(assignments.length))}</h3>
         </div>
         {loading && !data ? null : filteredAssignments.length === 0 ? (
           <p className="governance-muted pp-empty-inline">
-            {assignments.length === 0 ? 'No member has a confessor recorded yet.' : 'No assignments match this search.'}
+            {assignments.length === 0 ? copy.noAssignments : copy.noAssignmentsMatch}
           </p>
         ) : (
           <div className="governance-table-wrap">
             <table className="governance-table pp-table">
               <thead>
                 <tr>
-                  <th scope="col">Member</th>
-                  <th scope="col">Member #</th>
-                  <th scope="col">Confessor</th>
-                  <th scope="col">Since</th>
-                  <th scope="col">Actions</th>
+                  <th scope="col">{copy.columns.member}</th>
+                  <th scope="col">{copy.columns.memberNumber}</th>
+                  <th scope="col">{copy.columns.confessor}</th>
+                  <th scope="col">{copy.columns.since}</th>
+                  <th scope="col">{copy.columns.actions}</th>
                 </tr>
               </thead>
               <tbody>
@@ -211,10 +214,10 @@ export function ParishConfessors({ accessToken, permissions, revision, onSaved }
                     <td>{row.assignedAtUtc ? formatDate(row.assignedAtUtc) : '—'}</td>
                     <td className="pp-actions-cell">
                       <RowMenu
-                        label={`Confessor actions for ${row.memberName}`}
+                        label={copy.actionsFor(row.memberName)}
                         items={[
                           ...(canEdit ? [{
-                            label: 'Change confessor',
+                            label: copy.change,
                             onClick: () => setTarget({
                               membershipId: row.membershipId,
                               memberName: row.memberName,
@@ -234,7 +237,7 @@ export function ParishConfessors({ accessToken, permissions, revision, onSaved }
       </section>
 
       {!loading && data && data.assignments.length === 0 && data.unassignedMembers.length === 0 ? (
-        <p className="governance-muted">No active members with a membership record yet.</p>
+        <p className="governance-muted">{copy.noActiveMembers}</p>
       ) : null}
 
       {target ? (

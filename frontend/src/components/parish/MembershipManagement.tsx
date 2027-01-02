@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { getParishData } from '../../api';
+import { useTranslation } from '../../i18n';
 import { STATUS_OPTIONS, formatDate, initials, statusLabel, useDebouncedValue } from './helpers';
 import { ChangeStatusDialog, EditMembershipDialog, type MembershipTarget } from './MembershipDialogs';
 import { MemberRegistrationDialog } from './MemberRegistrationDialog';
@@ -25,6 +26,9 @@ type Props = {
 type HistoryTab = 'membership' | 'history' | 'units' | 'activity';
 
 export function MembershipManagement({ accessToken, permissions, revision, onSaved, onNavigate }: Props) {
+  const { t } = useTranslation();
+  const copy = t.parish.memberships;
+  const labels = t.parish.labels;
   const canCreate = permissions.includes('registry.memberships:Create');
   const canEdit = permissions.includes('registry.memberships:Edit');
 
@@ -91,14 +95,14 @@ export function MembershipManagement({ accessToken, permissions, revision, onSav
 
   function rowActions(item: MemberDirectoryItem) {
     const actions = [
-      { label: 'Open profile', onClick: () => setProfile({ membershipId: item.membershipId, tab: 'membership' }) },
-      { label: 'Membership history & assignments', onClick: () => setProfile({ membershipId: item.membershipId, tab: 'history' }) },
+      { label: copy.openProfile, onClick: () => setProfile({ membershipId: item.membershipId, tab: 'membership' }) },
+      { label: copy.history, onClick: () => setProfile({ membershipId: item.membershipId, tab: 'history' }) },
     ];
     if (canEdit) {
       actions.push(
-        { label: 'Update membership record', onClick: () => setEditing(item) },
+        { label: copy.update, onClick: () => setEditing(item) },
         {
-          label: 'Record status change',
+          label: copy.recordStatusChange,
           onClick: () => setStatusTarget({
             membershipId: item.membershipId, memberNumber: item.memberNumber, status: item.status, fullName: item.fullName,
           }),
@@ -116,14 +120,14 @@ export function MembershipManagement({ accessToken, permissions, revision, onSav
 
   return (
     <div className="pp-section">
-      <div className="pp-status-strip" role="group" aria-label="Membership status filters">
+      <div className="pp-status-strip" role="group" aria-label={copy.statusFiltersLabel}>
         <button
           type="button"
           className={statusFilter === 'all' ? 'pp-status-card is-active' : 'pp-status-card'}
           aria-pressed={statusFilter === 'all'}
           onClick={() => { setStatusFilter('all'); setPage(1); }}
         >
-          <span>All membership records</span>
+          <span>{copy.allRecords}</span>
           <strong>{dashboard ? dashboard.totalMembers : '—'}</strong>
         </button>
         {STATUS_OPTIONS.map((status) => (
@@ -134,7 +138,7 @@ export function MembershipManagement({ accessToken, permissions, revision, onSav
             aria-pressed={statusFilter === status}
             onClick={() => { setStatusFilter(status); setPage(1); }}
           >
-            <span>{status}</span>
+            <span>{labels.status[status]}</span>
             <strong>{dashboard ? statusCount(status) : '—'}</strong>
           </button>
         ))}
@@ -143,20 +147,20 @@ export function MembershipManagement({ accessToken, permissions, revision, onSav
       <div className="pp-toolbar">
         <div className="pp-toolbar-main">
           <label className="pp-search">
-            <span className="sr-only">Search membership records</span>
+            <span className="sr-only">{copy.searchLabel}</span>
             <svg aria-hidden="true" viewBox="0 0 20 20" fill="none"><circle cx="9" cy="9" r="6"/><path d="m13.5 13.5 3.5 3.5"/></svg>
             <input
               type="search"
               value={searchInput}
               onChange={(event) => { setSearchInput(event.target.value); setPage(1); }}
-              placeholder="Search by name, member number or phone number"
+              placeholder={copy.searchPlaceholder}
             />
           </label>
         </div>
         <div className="pp-toolbar-actions">
           {canCreate ? (
             <button type="button" className="governance-primary pp-primary-button" onClick={() => setRegisterOpen(true)}>
-              <span aria-hidden="true">+</span> Register member
+              <span aria-hidden="true">+</span> {t.parish.common.registerMember}
             </button>
           ) : null}
         </div>
@@ -165,7 +169,7 @@ export function MembershipManagement({ accessToken, permissions, revision, onSav
       {error ? (
         <div className="pp-state pp-state-error" role="alert">
           <p>{error}</p>
-          <button type="button" className="governance-action" onClick={reload}>Try again</button>
+          <button type="button" className="governance-action" onClick={reload}>{t.parish.common.tryAgain}</button>
         </div>
       ) : null}
 
@@ -173,24 +177,24 @@ export function MembershipManagement({ accessToken, permissions, revision, onSav
         <table className="governance-table pp-table">
           <thead>
             <tr>
-              <th scope="col">Member</th>
-              <th scope="col">Member #</th>
-              <th scope="col">Status</th>
-              <th scope="col">Joined</th>
-              <th scope="col">Household</th>
-              <th scope="col">Actions</th>
+              <th scope="col">{copy.columns.member}</th>
+              <th scope="col">{copy.columns.memberNumber}</th>
+              <th scope="col">{copy.columns.status}</th>
+              <th scope="col">{copy.columns.joined}</th>
+              <th scope="col">{copy.columns.household}</th>
+              <th scope="col">{copy.columns.actions}</th>
             </tr>
           </thead>
           <tbody>
             {loading && !data ? (
-              <tr><td className="governance-empty" colSpan={6} role="status">Loading membership records…</td></tr>
+              <tr><td className="governance-empty" colSpan={6} role="status">{copy.loading}</td></tr>
             ) : null}
             {!loading && items.length === 0 ? (
               <tr>
                 <td className="governance-empty" colSpan={6}>
                   {statusFilter === 'all' && !search.trim()
-                    ? 'No membership records yet.'
-                    : 'No membership records match these filters.'}
+                    ? copy.empty
+                    : copy.noMatch}
                 </td>
               </tr>
             ) : null}
@@ -206,11 +210,11 @@ export function MembershipManagement({ accessToken, permissions, revision, onSav
                   </button>
                 </td>
                 <td className="pp-mono">{item.memberNumber}</td>
-                <td><span className="pp-chip" data-status={statusLabel(item.status)}>{statusLabel(item.status)}</span></td>
+                <td><span className="pp-chip" data-status={statusLabel(item.status)}>{labels.status[statusLabel(item.status) as keyof typeof labels.status] ?? statusLabel(item.status)}</span></td>
                 <td>{formatDate(item.joinedDate)}</td>
                 <td>{item.householdName ?? '—'}</td>
                 <td className="pp-actions-cell">
-                  <RowMenu label={`Membership actions for ${item.fullName}`} items={rowActions(item)} />
+                  <RowMenu label={copy.actionsFor(item.fullName)} items={rowActions(item)} />
                 </td>
               </tr>
             ))}
@@ -220,13 +224,13 @@ export function MembershipManagement({ accessToken, permissions, revision, onSav
 
       <div className="pp-pagination">
         <p role="status">
-          {total === 0 ? 'No membership records to show' : `Showing ${startIndex}–${endIndex} of ${total} record${total === 1 ? '' : 's'}`}
-          {loading && data ? ' · updating…' : ''}
+          {total === 0 ? copy.noRecords : copy.showing(String(startIndex), String(endIndex), String(total))}
+          {loading && data ? copy.updating : ''}
         </p>
         <div className="pp-pagination-controls">
-          <button type="button" className="governance-action" disabled={page <= 1 || loading} onClick={() => setPage((value) => Math.max(1, value - 1))}>Previous</button>
-          <span>Page {page} of {totalPages}</span>
-          <button type="button" className="governance-action" disabled={page >= totalPages || loading} onClick={() => setPage((value) => Math.min(totalPages, value + 1))}>Next</button>
+          <button type="button" className="governance-action" disabled={page <= 1 || loading} onClick={() => setPage((value) => Math.max(1, value - 1))}>{copy.previous}</button>
+          <span>{copy.pageOf(String(page), String(totalPages))}</span>
+          <button type="button" className="governance-action" disabled={page >= totalPages || loading} onClick={() => setPage((value) => Math.min(totalPages, value + 1))}>{copy.next}</button>
         </div>
       </div>
 

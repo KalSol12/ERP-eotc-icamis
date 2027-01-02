@@ -34,6 +34,7 @@ export function EditPersonDialog({ accessToken, membershipId, person, onClose, o
         dateOfBirth: value('dateOfBirth') || null,
         phone: value('phone') || null,
         email: value('email') || null,
+        nationalId: value('nationalId'),
       }, accessToken);
       onSaved('Personal information updated.');
     } catch (e) {
@@ -84,6 +85,10 @@ export function EditPersonDialog({ accessToken, membershipId, person, onClose, o
         <label className="governance-field">
           <span>Email address</span>
           <input name="email" type="email" defaultValue={person.email ?? ''} maxLength={256} />
+        </label>
+        <label className="governance-field">
+          <span>National ID / Fayda number</span>
+          <input name="nationalId" defaultValue={person.nationalId ?? ''} maxLength={50} placeholder="e.g. FIN / Fayda ID" />
         </label>
         <div className="registry-actions-row registry-span-full">
           <button className="governance-primary" disabled={busy}>{busy ? 'Saving…' : 'Save changes'}</button>

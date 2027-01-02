@@ -32,6 +32,7 @@ public class ParishRegistryPostgresTests
     {
         public required UnitOfWork Work { get; init; }
         public required ParishRegistryDbContext Registry { get; init; }
+        public required IdentityDbContext Identity { get; init; }
         public required OrganizationDbContext Organization { get; init; }
         public required AuditDbContext Audit { get; init; }
         public required Church Church { get; init; }
@@ -61,6 +62,7 @@ public class ParishRegistryPostgresTests
         {
             await Work.RollbackAsync();
             await Registry.DisposeAsync();
+            await Identity.DisposeAsync();
             await Organization.DisposeAsync();
             await Audit.DisposeAsync();
             await Work.DisposeAsync();

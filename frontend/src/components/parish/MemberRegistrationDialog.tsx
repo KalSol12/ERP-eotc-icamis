@@ -47,6 +47,11 @@ export function MemberRegistrationDialog({ accessToken, households, initialHouse
       setError('Enter the full name.');
       return;
     }
+    const nationalId = value('nationalId');
+    if (!selectedPerson && !nationalId) {
+      setError('Enter the National ID / Fayda number.');
+      return;
+    }
     if (!joinedDate) {
       setError('Select the joined date.');
       return;
@@ -68,6 +73,7 @@ export function MemberRegistrationDialog({ accessToken, households, initialHouse
       dateOfBirth: value('dateOfBirth') || null,
       phone: value('phone') || null,
       email: value('email') || null,
+      nationalId: nationalId || null,
       christianName: value('christianName') || null,
       maritalStatus: value('maritalStatus') || 'Unknown',
       householdId: value('householdId') || null,
@@ -175,6 +181,17 @@ export function MemberRegistrationDialog({ accessToken, households, initialHouse
         <label className="governance-field">
           <span>Email address</span>
           <input key={`email-${personId}`} name="email" type="email" maxLength={256} defaultValue={selectedPerson?.email ?? ''} />
+        </label>
+        <label className="governance-field">
+          <span>National ID / Fayda number{selectedPerson ? '' : ' *'}</span>
+          <input
+            key={`nationalId-${personId}`}
+            name="nationalId"
+            required={!selectedPerson}
+            maxLength={50}
+            placeholder="e.g. FIN / Fayda ID"
+          />
+          <small className="registry-field-hint">Unique per church to prevent duplicate registrations.</small>
         </label>
 
         <div className="registry-form-section-heading registry-span-full" data-registry-section="1" tabIndex={-1}>

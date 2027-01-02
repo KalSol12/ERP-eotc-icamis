@@ -2,8 +2,10 @@ import { useEffect, useState } from 'react';
 import { setActiveSession, signIn, signOut, subscribeSession, type AuthResult } from './api';
 import { AuthenticatedShell } from './components/AuthenticatedShell';
 import { LoginPage } from './components/LoginPage';
+import { useTranslation } from './i18n';
 
 export function App() {
+  const { t } = useTranslation();
   const [session, setSession] = useState<AuthResult | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -11,9 +13,9 @@ export function App() {
   useEffect(() => {
     subscribeSession((next) => {
       setSession(next);
-      if (next === null) setNotice('Your session expired. Please sign in again.');
+      if (next === null) setNotice(t.common.sessionExpired);
     });
-  }, []);
+  }, [t]);
 
   async function handleSignIn(details: { username: string; password: string }) {
     const result = await signIn(details.username, details.password);
@@ -32,7 +34,7 @@ export function App() {
       await signOut(active.refreshToken);
       setNotice(null);
     } catch {
-      setNotice('You are signed out on this device, but the server could not revoke the refresh token.');
+      setNotice(t.common.signOutFailed);
     }
   }
 

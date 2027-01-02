@@ -19,7 +19,7 @@ public static class ParishRegistryEndpoints
         string? SubCity = null,
         string? Kebele = null);
 
-    public sealed record NewPersonInput(string FullName, string? Gender, string? Phone, string? NationalId = null, DateOnly? DateOfBirth = null);
+    public sealed record NewPersonInput(string FullName, string? Gender, string? Phone, string NationalId, DateOnly? DateOfBirth = null);
 
     public sealed record SaveMembershipRequest(
         Guid? PersonId,
@@ -76,6 +76,12 @@ public static class ParishRegistryEndpoints
     // A registry person reference is validated against the registry's own people, not Identity.
     private static Task<bool> PersonExistsAsync(ParishRegistryDbContext db, Guid personId, CancellationToken ct) =>
         db.People.AnyAsync(person => person.Id == personId, ct);
+
+    // Household endpoints also accept people created by the workspace member registration endpoint in identity.people.
+    private static async Task<bool> PersonExistsAsync(
+        ParishRegistryDbContext db, IdentityDbContext identityDb, Guid personId, CancellationToken ct) =>
+        await db.People.AnyAsync(person => person.Id == personId, ct)
+        || await identityDb.People.AnyAsync(person => person.Id == personId, ct);
 
     // The household picked on the registration form keeps the household roster in step: the membership and the
     // family-member row are two views of the same link, so they are written together (one household per person).
@@ -137,6 +143,7 @@ public static class ParishRegistryEndpoints
         group.MapPost("/households", async (
             SaveHouseholdRequest r,
             ParishRegistryDbContext db,
+            IdentityDbContext identityDb,
             PlatformDbContext platformDb,
             INumberSequenceService sequences,
             ICurrentUser user,
@@ -148,7 +155,7 @@ public static class ParishRegistryEndpoints
                 return Invalid("Provide a valid household name and address details.");
 
             await LockWrites(db, ct);
-            if (r.HeadOfHouseholdPersonId is { } head && !await PersonExistsAsync(db, head, ct))
+            if (r.HeadOfHouseholdPersonId is { } head && !await PersonExistsAsync(db, identityDb, head, ct))
                 return Invalid("The household head was not found.");
 
             var number = string.IsNullOrWhiteSpace(r.HouseholdNumber) ? null : r.HouseholdNumber.Trim();
@@ -185,7 +192,7 @@ public static class ParishRegistryEndpoints
             return Results.Created($"/api/parish-registry/households/{item.Id}", item);
         }).RequirePermission(WellKnownPages.ParishHouseholds, PermissionAction.Create);
 
-        group.MapPut("/households/{id:guid}", async (Guid id, SaveHouseholdRequest r, ParishRegistryDbContext db, CancellationToken ct) =>
+        group.MapPut("/households/{id:guid}", async (Guid id, SaveHouseholdRequest r, ParishRegistryDbContext db, IdentityDbContext identityDb, CancellationToken ct) =>
         {
             if (!ValidText(r.HouseholdNumber, 50) || !ValidText(r.Name, 200) || !OptionalText(r.Address, 500) || !OptionalText(r.Phone, 50)
                 || !OptionalText(r.City, 100) || !OptionalText(r.SubCity, 100) || !OptionalText(r.Kebele, 100))
@@ -193,7 +200,7 @@ public static class ParishRegistryEndpoints
             await LockWrites(db, ct);
             var item = await db.Households.FirstOrDefaultAsync(x => x.Id == id, ct);
             if (item is null) return Results.NotFound();
-            if (r.HeadOfHouseholdPersonId is { } head && !await PersonExistsAsync(db, head, ct)) return Invalid("The household head was not found.");
+            if (r.HeadOfHouseholdPersonId is { } head && !await PersonExistsAsync(db, identityDb, head, ct)) return Invalid("The household head was not found.");
             if (await db.Households.AnyAsync(x => x.Id != id && x.HouseholdNumber == r.HouseholdNumber!.Trim(), ct))
                 return Results.Conflict("Household number already exists.");
             item.HouseholdNumber = r.HouseholdNumber!.Trim();
@@ -248,11 +255,18 @@ public static class ParishRegistryEndpoints
         group.MapGet("/households/{id:guid}/members", async (Guid id, ParishRegistryDbContext db, CancellationToken ct) =>
             Results.Ok(await db.HouseholdMembers.Where(x => x.HouseholdId == id).ToListAsync(ct)))
             .RequirePermission(WellKnownPages.ParishHouseholds, PermissionAction.View);
-        group.MapPost("/households/{id:guid}/members", async (Guid id, HouseholdMemberRequest r, ParishRegistryDbContext db, CancellationToken ct) =>
+        group.MapPost("/households/{id:guid}/members", async (
+            Guid id,
+            HouseholdMemberRequest r,
+            ParishRegistryDbContext db,
+            IdentityDbContext identityDb,
+            IAuditLog audit,
+            ICurrentUser user,
+            CancellationToken ct) =>
         {
             if (!Enum.IsDefined(r.Relationship)) return Invalid("Select a valid relationship.");
             await LockWrites(db, ct);
-            if (!await db.Households.AnyAsync(x => x.Id == id && x.IsActive, ct) || !await PersonExistsAsync(db, r.PersonId, ct))
+            if (!await db.Households.AnyAsync(x => x.Id == id && x.IsActive, ct) || !await PersonExistsAsync(db, identityDb, r.PersonId, ct))
                 return Invalid("Household or person not found.");
             if (await db.HouseholdMembers.AnyAsync(x => x.HouseholdId == id && x.PersonId == r.PersonId, ct))
                 return Results.Conflict("This person is already in the household.");
@@ -268,21 +282,15 @@ public static class ParishRegistryEndpoints
                 activeMembership.HouseholdId = id;
             }
             await db.SaveChangesAsync(ct);
+            await audit.WriteAsync(new AuditRecord(
+                "Added", "HouseholdMember", item.Id.ToString(), user.ChurchId, user.UserId, user.UserName,
+                null,
+                ParishRegistryAuditJson.Serialize(new { householdId = id, personId = r.PersonId, relationship = r.Relationship.ToString() })
+                ), ct);
             return Results.Created($"/api/parish-registry/households/{id}/members/{item.Id}", item);
         }).RequirePermission(WellKnownPages.ParishHouseholds, PermissionAction.Create);
-        group.MapDelete("/households/{id:guid}/members/{memberId:guid}", async (Guid id, Guid memberId, ParishRegistryDbContext db, CancellationToken ct) =>
-        {
-            await LockWrites(db, ct);
-            var member = await db.HouseholdMembers.FirstOrDefaultAsync(x => x.Id == memberId && x.HouseholdId == id, ct);
-            if (member is null) return Results.NotFound();
-            db.HouseholdMembers.Remove(member);
-            // Keep the registration consistent: a person removed from the family roster no longer belongs to this household.
-            foreach (var membership in await db.Memberships.Where(x => x.PersonId == member.PersonId && x.HouseholdId == id).ToListAsync(ct))
-                membership.HouseholdId = null;
-            await db.SaveChangesAsync(ct);
-            return Results.NoContent();
-        }).RequirePermission(WellKnownPages.ParishHouseholds, PermissionAction.Delete)
-          .WithSummary("Remove a person from a household.");
+        // DELETE /households/{id:guid}/members/{householdMemberId:guid} is mapped in ParishRegistryWorkspaceEndpoints.cs
+        // (audited, clears HeadOfHouseholdPersonId, and unlinks memberships) to avoid an ambiguous route collision.
 
         group.MapGet("/memberships", async (ParishRegistryDbContext db, IEthiopianCalendar calendar, CancellationToken ct) =>
         {
@@ -450,7 +458,7 @@ public static class ParishRegistryEndpoints
             if (r.HouseholdId is { } household && !await db.Households.AnyAsync(x => x.Id == household && x.IsActive, ct)) return Invalid("Household not found.");
             if (await db.Memberships.AnyAsync(x => x.Id != id && x.MemberNumber == r.MemberNumber.Trim(), ct)) return Results.Conflict("Member number already exists.");
             item.MemberNumber = r.MemberNumber.Trim(); item.HouseholdId = r.HouseholdId; item.Notes = r.Notes?.Trim();
-            await SyncHouseholdMembershipAsync(db, item.PersonId, r.HouseholdId, r.HouseholdRelationship, ct);
+            await SyncHouseholdMembershipAsync(db, item.PersonId, r.HouseholdId, null, ct);
             await db.SaveChangesAsync(ct);
             return Results.NoContent();
         }).RequirePermission(WellKnownPages.ParishMemberships, PermissionAction.Edit);

@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json.Serialization;
 using EotcIcamis.Infrastructure;
+using EotcIcamis.Infrastructure.Persistence;
 using EotcIcamis.Infrastructure.Seeding;
 using EotcIcamis.Infrastructure.Security;
 using EotcIcamis.WebApi.Authorization;
@@ -8,6 +9,7 @@ using EotcIcamis.WebApi.Endpoints;
 using EotcIcamis.WebApi.Middleware;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
 
@@ -122,6 +124,9 @@ static async Task TrySeedAsync(WebApplication app)
     var logger = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
     try
     {
+        // Apply missing migration for membership status reason column
+        await ApplyMembershipStatusReasonMigrationAsync(scope, logger);
+
         var seeder = scope.ServiceProvider.GetRequiredService<PlatformSeeder>();
         var churchId = await seeder.ProvisionDemoChurchAsync();
         logger.LogInformation("Demo church provisioned with id {ChurchId}.", churchId);
@@ -129,5 +134,50 @@ static async Task TrySeedAsync(WebApplication app)
     catch (Exception exception)
     {
         logger.LogWarning(exception, "Skipped demo seeding. Apply the migrations, then POST /api/dev/seed.");
+    }
+}
+
+static async Task ApplyMembershipStatusReasonMigrationAsync(AsyncServiceScope scope, ILogger logger)
+{
+    try
+    {
+        var parishDb = scope.ServiceProvider.GetRequiredService<ParishRegistryDbContext>();
+        var connection = parishDb.Database.GetDbConnection();
+        await connection.OpenAsync();
+
+        // Check if column exists first
+        var checkSql = @"
+SELECT column_name 
+FROM information_schema.columns 
+WHERE table_schema = 'parish_registry' 
+AND table_name = 'membership_status_entries' 
+AND column_name = 'Reason';
+";
+
+        using var checkCmd = connection.CreateCommand();
+        checkCmd.CommandText = checkSql;
+        var result = await checkCmd.ExecuteScalarAsync();
+
+        if (result == null)
+        {
+            var sql = @"
+ALTER TABLE parish_registry.membership_status_entries
+ADD COLUMN ""Reason"" character varying(500);
+";
+
+            using var cmd = connection.CreateCommand();
+            cmd.CommandText = sql;
+            await cmd.ExecuteNonQueryAsync();
+
+            logger.LogInformation("Applied migration: Added Reason column to membership_status_entries");
+        }
+        else
+        {
+            logger.LogInformation("Reason column already exists in membership_status_entries");
+        }
+    }
+    catch (Exception ex)
+    {
+        logger.LogWarning(ex, "Failed to apply membership status reason migration (may already exist)");
     }
 }

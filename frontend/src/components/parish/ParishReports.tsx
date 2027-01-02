@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { getParishData } from '../../api';
+import { useTranslation } from '../../i18n';
 import { downloadCsv, formatDateTime, todayIso } from './helpers';
 import type { ParishReport } from './types';
 
@@ -8,18 +9,22 @@ type Props = {
   revision: number;
 };
 
-const REPORTS: { id: string; label: string; description: string; dateRange?: boolean }[] = [
-  { id: 'registrations', label: 'Member registration report', description: 'Memberships registered per month.', dateRange: true },
-  { id: 'active-inactive', label: 'Active and inactive members report', description: 'Membership records with current status.', dateRange: true },
-  { id: 'households', label: 'Household report', description: 'Households, heads and roster sizes.', dateRange: false },
-  { id: 'gender', label: 'Gender distribution report', description: 'Registered people by gender.', dateRange: false },
-  { id: 'age', label: 'Age distribution report', description: 'Registered people by age group.', dateRange: false },
-  { id: 'membership-status', label: 'Membership status report', description: 'Current status distribution.', dateRange: false },
-  { id: 'sacraments', label: 'Sacramental records report', description: 'Sacrament register entries by register type.', dateRange: true },
-  { id: 'unit-membership', label: 'Organizational membership report', description: 'Active members assigned to organization units.', dateRange: false },
+type ReportKey = 'registrations' | 'activeInactive' | 'households' | 'gender' | 'age' | 'membershipStatus' | 'sacraments' | 'unitMembership';
+
+const REPORTS: { id: string; key: ReportKey; dateRange?: boolean }[] = [
+  { id: 'registrations', key: 'registrations', dateRange: true },
+  { id: 'active-inactive', key: 'activeInactive', dateRange: true },
+  { id: 'households', key: 'households', dateRange: false },
+  { id: 'gender', key: 'gender', dateRange: false },
+  { id: 'age', key: 'age', dateRange: false },
+  { id: 'membership-status', key: 'membershipStatus', dateRange: false },
+  { id: 'sacraments', key: 'sacraments', dateRange: true },
+  { id: 'unit-membership', key: 'unitMembership', dateRange: false },
 ];
 
 export function ParishReports({ accessToken, revision }: Props) {
+  const { t } = useTranslation();
+  const copy = t.parish.reports;
   const [reportKey, setReportKey] = useState('registrations');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
@@ -61,58 +66,58 @@ export function ParishReports({ accessToken, revision }: Props) {
       <div className="pp-toolbar">
         <div className="pp-toolbar-main pp-report-controls">
           <label className="pp-filter pp-filter-wide">
-            <span>Report</span>
+            <span>{copy.report}</span>
             <select value={reportKey} onChange={(event) => setReportKey(event.target.value)}>
-              {REPORTS.map((entry) => <option key={entry.id} value={entry.id}>{entry.label}</option>)}
+              {REPORTS.map((entry) => <option key={entry.id} value={entry.id}>{copy.options[entry.key].label}</option>)}
             </select>
           </label>
           {usesDateRange ? (
             <>
               <label className="pp-filter">
-                <span>From date</span>
+                <span>{copy.fromDate}</span>
                 <input type="date" value={from} onChange={(event) => setFrom(event.target.value)} />
               </label>
               <label className="pp-filter">
-                <span>To date</span>
+                <span>{copy.toDate}</span>
                 <input type="date" value={to} onChange={(event) => setTo(event.target.value)} />
               </label>
               {from || to ? (
                 <button type="button" className="governance-action pp-filter-reset" onClick={() => { setFrom(''); setTo(''); }}>
-                  All time
+                  {copy.allTime}
                 </button>
               ) : null}
             </>
           ) : null}
         </div>
         <div className="pp-toolbar-actions">
-          <button type="button" className="governance-action" onClick={() => setLocalRevision((value) => value + 1)} disabled={loading}>Refresh</button>
+          <button type="button" className="governance-action" onClick={() => setLocalRevision((value) => value + 1)} disabled={loading}>{copy.refresh}</button>
           <button type="button" className="governance-primary pp-primary-button" onClick={exportCsv} disabled={!report || loading || report.rows.length === 0}>
-            Export CSV
+            {copy.exportCsv}
           </button>
         </div>
       </div>
 
-      {dateRangeInvalid ? <p className="governance-feedback is-error" role="alert">The “From date” must be on or before the “To date”.</p> : null}
+      {dateRangeInvalid ? <p className="governance-feedback is-error" role="alert">{copy.invalidRange}</p> : null}
       {error ? (
         <div className="pp-state pp-state-error" role="alert">
           <p>{error}</p>
-          <button type="button" className="governance-action" onClick={() => setLocalRevision((value) => value + 1)}>Try again</button>
+          <button type="button" className="governance-action" onClick={() => setLocalRevision((value) => value + 1)}>{t.parish.common.tryAgain}</button>
         </div>
       ) : null}
 
       {loading && !report ? (
-        <p className="pp-state" role="status">Building the report from live parish records…</p>
+        <p className="pp-state" role="status">{copy.building}</p>
       ) : report && !dateRangeInvalid ? (
         <section className="pp-report" aria-label={report.title}>
           <header className="pp-report-head">
             <div>
-              <p className="workspace-eyebrow">Parish report</p>
+              <p className="workspace-eyebrow">{copy.eyebrow}</p>
               <h3>{report.title}</h3>
               <p className="governance-muted">{report.description}</p>
             </div>
             <div className="pp-report-meta">
               <span className="pp-chip">{report.periodLabel}</span>
-              <small>Generated {formatDateTime(report.generatedAtUtc)}</small>
+              <small>{copy.generated(formatDateTime(report.generatedAtUtc))}</small>
             </div>
           </header>
 
@@ -136,7 +141,7 @@ export function ParishReports({ accessToken, revision }: Props) {
               </thead>
               <tbody>
                 {report.rows.length === 0 ? (
-                  <tr><td className="governance-empty" colSpan={report.columns.length}>No records fall within this report’s period.</td></tr>
+                  <tr><td className="governance-empty" colSpan={report.columns.length}>{copy.empty}</td></tr>
                 ) : null}
                 {report.rows.map((row, rowIndex) => (
                   <tr key={`${report.report}-${rowIndex}`}>
@@ -146,7 +151,7 @@ export function ParishReports({ accessToken, revision }: Props) {
               </tbody>
             </table>
           </div>
-          {loading ? <p className="governance-muted pp-result-count" role="status">Updating report…</p> : null}
+          {loading ? <p className="governance-muted pp-result-count" role="status">{copy.updating}</p> : null}
         </section>
       ) : null}
     </div>
